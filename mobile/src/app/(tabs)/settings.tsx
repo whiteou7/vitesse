@@ -1,0 +1,235 @@
+import { useState } from 'react'
+import { ScrollView, Text, View } from 'react-native'
+import { getStatus, setBaseUrl } from '../../lib/api'
+import { EXERCISES, mainLifts, useSettings, VIDEO_BITRATES, VIDEO_QUALITIES, type Variation } from '../../lib/settings'
+import { theme as t } from '../../lib/theme'
+import { sendWifi } from '../../lib/tracker'
+import { credsError } from '../../lib/wifiCreds'
+import { Button, Card, Chip, Field } from '../../components/ui'
+
+const title = { color: t.text, fontSize: 16, fontWeight: '600' as const }
+
+// Number input that keeps the previous value when the text is not a number.
+function NumField({ label, value, min, max, onChange }: {
+  label: string
+  value: number
+  min: number
+  max: number
+  onChange: (n: number) => void
+}) {
+  const [text, setText] = useState(String(value))
+  const [bad, setBad] = useState(false)
+  const edit = (v: string) => {
+    setText(v)
+    const n = Number(v.trim().replace(',', '.'))
+    const ok = v.trim() !== '' && Number.isFinite(n) && n >= min && n <= max
+    setBad(!ok)
+    if (ok) onChange(n)
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      <Field label={label} value={text} onChangeText={edit} onBlur={() => { setText(String(value)); setBad(false) }} keyboardType="numbers-and-punctuation" style={bad ? { opacity: 0.7 } : undefined} />
+      {bad && <Text style={{ color: t.danger, fontSize: 12 }}>Enter a number from {min} to {max}</Text>}
+    </View>
+  )
+}
+
+const WIFI_RESULTS: Record<string, { ok: boolean; text: string }> = {
+  ok: { ok: true, text: 'Tracker connected and saved the network.' },
+  fail: { ok: false, text: 'Tracker could not join that network. It stays on the old one, check the name and password.' },
+  bad: { ok: false, text: 'Tracker rejected that name or password.' },
+}
+
+function TrackerWifi() {
+  const [ssid, setSsid] = useState('')
+  const [password, setPassword] = useState('')
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [sending, setSending] = useState(false)
+
+  const send = async () => {
+    const error = credsError(ssid, password)
+    if (error) return setResult({ ok: false, text: error })
+    setSending(true)
+    setResult({ ok: true, text: 'Looking for the tracker. This can take a minute.' })
+    try {
+      const status = await sendWifi(ssid, password)
+      setResult(WIFI_RESULTS[status] ?? { ok: false, text: `Unexpected answer: ${status}` })
+    } catch (e) {
+      setResult({ ok: false, text: (e as Error).message })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <Card style={{ gap: 12 }}>
+      <Text style={title}>Tracker WiFi</Text>
+      <Text style={{ color: t.textMuted }}>Press the BOOT button on the tracker. When its screen shows BLE config, send.</Text>
+      <Field label="WiFi name" value={ssid} onChangeText={setSsid} autoCapitalize="none" autoCorrect={false} />
+      <Field label="Password" value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+      <Button title="Send to tracker" variant="secondary" busy={sending} onPress={send} />
+      {result && <Text style={{ color: result.ok ? t.accent : t.danger }}>{result.text}</Text>}
+    </Card>
+  )
+}
+
+// Why a new lift or variation name can't be used, or '' when it can.
+function nameError(name: string, taken: string[]) {
+  if (!name) return 'Enter a name'
+  if (name.length > 40) return 'Use 40 characters or fewer'
+  return taken.some((x) => x.toLowerCase() === name.toLowerCase()) ? `${name} already exists` : ''
+}
+
+function LiftVariations({ lift, taken }: { lift: string; taken: string[] }) {
+  const s = useSettings()
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const list = s.variations[lift] ?? []
+  const save = (next: Variation[]) => s.update({ variations: { ...s.variations, [lift]: next } })
+  const add = () => {
+    const n = name.trim()
+    // A lift added as its own lift (e.g. with the old Record "+ New" button) moves here, keeping its sets.
+    const own = s.customExercises.find((x) => x.toLowerCase() === n.toLowerCase())
+    if (own && own !== lift && !s.variations[own]?.length) {
+      const { [own]: _, ...rest } = s.variations
+      s.update({ customExercises: s.customExercises.filter((x) => x !== own), variations: { ...rest, [lift]: [...list, { name: own, learn: true }] } })
+      setError('')
+      setName('')
+      return
+    }
+    const e = nameError(n, taken)
+    setError(e)
+    if (e) return
+    save([...list, { name: n, learn: true }])
+    setName('')
+  }
+  const custom = !EXERCISES.includes(lift)
+  return (
+    <View style={{ gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={title}>{lift}</Text>
+        {custom && (
+          <Button
+            title="Remove lift"
+            variant="secondary"
+            onPress={() => {
+              const { [lift]: _, ...rest } = s.variations
+              s.update({ customExercises: s.customExercises.filter((x) => x !== lift), variations: rest })
+            }}
+          />
+        )}
+      </View>
+      {list.length === 0 && <Text style={{ color: t.textMuted }}>No variations.</Text>}
+      {list.map((v, i) => (
+        <View key={v.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: t.text, flex: 1 }}>{v.name}</Text>
+          <Chip
+            label={v.learn ? 'Learn: on' : 'Learn: off'}
+            selected={v.learn}
+            onPress={() => save(list.map((x, j) => (j === i ? { ...x, learn: !x.learn } : x)))}
+          />
+          <Button title="Remove" variant="secondary" onPress={() => save(list.filter((_, j) => j !== i))} />
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <Field
+          style={{ flex: 1 }}
+          label={`Add ${lift} variation`}
+          value={name}
+          onChangeText={(v) => (setName(v), setError(''))}
+          maxLength={40}
+          returnKeyType="done"
+          onSubmitEditing={add}
+          placeholder={`e.g. Pause ${lift.toLowerCase()}`}
+        />
+        <Button title="Add" variant="secondary" onPress={add} />
+      </View>
+      {!!error && <Text style={{ color: t.danger, fontSize: 12 }}>{error}</Text>}
+    </View>
+  )
+}
+
+function Lifts() {
+  const s = useSettings()
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const lifts = mainLifts(s)
+  const taken = [...lifts, ...Object.values(s.variations).flat().map((v) => v.name)]
+  const add = () => {
+    const n = name.trim()
+    const e = nameError(n, taken)
+    setError(e)
+    if (e) return
+    s.update({ customExercises: [...s.customExercises, n] })
+    setName('')
+  }
+  return (
+    <Card style={{ gap: 12 }}>
+      <Text style={title}>Lifts and variations</Text>
+      <Text style={{ color: t.textMuted }}>
+        Pick a variation on the Record page. To turn a lift you added as its own lift into a variation, type its name under the main lift. Its sets count toward the main lift's RPE curve and 1RM constants when learning is on. You can still turn learning off for any one set on its page.
+      </Text>
+      {lifts.map((l) => <LiftVariations key={l} lift={l} taken={taken} />)}
+      <View style={{ gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+          <Field style={{ flex: 1 }} label="Add main lift" value={name} onChangeText={(v) => (setName(v), setError(''))} maxLength={40} returnKeyType="done" onSubmitEditing={add} />
+          <Button title="Add" variant="secondary" onPress={add} />
+        </View>
+        {!!error && <Text style={{ color: t.danger, fontSize: 12 }}>{error}</Text>}
+      </View>
+    </Card>
+  )
+}
+
+export default function Settings() {
+  const s = useSettings()
+  const [url, setUrl] = useState(s.serverUrl)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [testing, setTesting] = useState(false)
+
+  const test = async () => {
+    const prev = s.serverUrl
+    setTesting(true)
+    setBaseUrl(url) // getStatus uses the global base; restore it unless the user saves
+    try {
+      const st = await getStatus()
+      setResult({ ok: true, text: `Connected. Tracker ${st.device_online ? 'online' : 'offline'}.` })
+    } catch (e) {
+      setResult({ ok: false, text: (e as Error).message })
+    } finally {
+      setBaseUrl(prev)
+      setTesting(false)
+    }
+  }
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+      <Card style={{ gap: 12 }}>
+        <Text style={title}>Server</Text>
+        <Field label="Server URL" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" onEndEditing={() => url.trim() && s.update({ serverUrl: url.trim() })} />
+        <Button title="Test" variant="secondary" busy={testing} onPress={test} />
+        {result && <Text style={{ color: result.ok ? t.accent : t.danger }}>{result.text}</Text>}
+      </Card>
+      <TrackerWifi />
+      <Card style={{ gap: 12 }}>
+        <Text style={title}>Units</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {(['kg', 'lb'] as const).map((u) => <Chip key={u} label={u} selected={s.units === u} onPress={() => s.update({ units: u })} />)}
+        </View>
+        <NumField label="Default sync offset (s)" value={s.offset} min={-5} max={5} onChange={(offset) => s.update({ offset })} />
+      </Card>
+      <Card style={{ gap: 12 }}>
+        <Text style={title}>Recording quality</Text>
+        <Text style={{ color: t.textMuted }}>For filming in the app. Videos upload as recorded, nothing is compressed. A phone that can't film 4K falls back to its best size.</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {VIDEO_QUALITIES.map((q) => <Chip key={q.value} label={q.label} selected={s.videoQuality === q.value} onPress={() => s.update({ videoQuality: q.value })} />)}
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {VIDEO_BITRATES.map((b) => <Chip key={b} label={`${b} Mbps`} selected={s.videoBitrate === b} onPress={() => s.update({ videoBitrate: b })} />)}
+        </View>
+        <Text style={{ color: t.textMuted, fontSize: 12 }}>About {Math.round((s.videoBitrate * 60) / 8)} MB per minute.</Text>
+      </Card>
+      <Lifts />
+    </ScrollView>
+  )
+}

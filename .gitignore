@@ -1,0 +1,24 @@
+firmware/include/secrets.h
+firmware/.pio/
+
+__pycache__/
+.venv/
+server/data/
+
+node_modules/
+web/dist/
+
+logs/
+
+# temp archives
+*.tgz
+
+# build outputs
+dist/
+build/
+.expo/
+
+# secrets
+.env
+.env.*
+*.keystore

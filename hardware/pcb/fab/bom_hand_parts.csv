@@ -1,0 +1,14 @@
+Designator,What,Notes
+J1,"JST B6B-PH-K-S (through-hole, solder it yourself)","To a USB-C breakout: D-, D+, CC1, CC2, VBUS, GND"
+J3,"JST B2B-PH-K-S (through-hole, solder it yourself)","1-cell LiPo WITH its own protection board: 1 = +, 2 = -"
+J5,"JST B2B-PH-K-S (through-hole, solder it yourself)",Power switch
+JP1,BYPASS SW,Bridge to run without the power switch
+J6,"JST B2B-PH-K-S (through-hole, solder it yourself)",Config button
+J2,"JST B4B-PH-K-S (through-hole, solder it yourself)","Encoder: 5V, GND, A, B"
+J4,"JST B4B-PH-K-S (through-hole, solder it yourself)","OLED: GND, 3V3, SDA, SCL"
+-,"1-cell LiPo WITH a protection board, e.g. 503450 1000 mAh","The board has no battery protection, so the cell must have its own (small PCB under the tape at the wire end). JST-PH 2-pin plug to J3. Check the polarity: many LiPo leads come wired the opposite way to J3 (1 = +)"
+-,"USB-C breakout with D+, D-, CC1, CC2 pins","JST-PH 6-pin cable to J1 (1 D-, 2 D+, 3 CC1, 4 CC2, 5 VBUS, 6 GND). A power-only 2-pin breakout will charge but cannot flash"
+-,SS12D00 slide switch,JST-PH 2-pin cable to J5 (use the common pin and one outer pin)
+-,6x6 tactile button,JST-PH 2-pin cable to J6. It is also the BOOT button: hold it while plugging in USB to force flash mode
+-,JST-PH 4-pin cable,"encoder to J2 (1 5V, 2 GND, 3 A, 4 B)"
+-,JST-PH 4-pin to female Dupont cable,"OLED to J4 (1 GND, 2 3V3, 3 SDA, 4 SCL); check the OLED pin order (GND VCC SCL SDA on most modules)"
