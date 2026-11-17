@@ -149,13 +149,18 @@ def trim(s):
 
 
 def crop_samples(s):
-    """Keeps the velocity samples the served video covers. The whole set's samples stay in samples_full,
-    so a later re-trim or a removed video gets them back. Rep times are not shifted."""
+    """Keeps the velocity samples the served video covers, or TRIM_PAD s around the reps when the set has
+    no trimmed video. The whole set's samples stay in samples_full, so a later re-trim or a removed video
+    gets them back. Rep times are not shifted."""
     full = s.setdefault("samples_full", s.get("samples", []))
-    if "trim_end" not in s:
+    span = rep_span(s)
+    if "trim_end" in s:
+        a, b = s["trim_start"] - s.get("offset", 0), s["trim_end"] - s.get("offset", 0)
+    elif span:
+        a, b = span[0] - TRIM_PAD, span[1] + TRIM_PAD
+    else:
         s["samples"] = full
         return
-    a, b = s["trim_start"] - s.get("offset", 0), s["trim_end"] - s.get("offset", 0)
     s["samples"] = [p for p in full if a <= p[0] <= b]
 
 
@@ -178,9 +183,11 @@ def needs_trim(s):
 def finish(s):
     """Fills in the session's samples and reps. Safe to call again when late samples arrive."""
     data = window(s["start"], s["stop"])
-    if len(data) >= len(s.get("samples", [])):  # after a server restart the buffer is empty
+    if len(data) >= len(s.get("samples_full", s.get("samples", []))):  # after a server restart the buffer is empty
+        s.pop("samples_full", None)
         s["samples"] = data
         s["reps"] = find_reps([p[0] for p in data], [p[1] for p in data])
+    crop_samples(s)
     save_session(s)
 
 
@@ -393,7 +400,7 @@ def delete_video(sid):
             f.unlink(missing_ok=True)
     for k in VIDEO_KEYS:
         s.pop(k, None)
-    restore_samples(s)
+    crop_samples(s)  # back to the cut around the reps
     try:
         (session_dir(sid) / "rendered.mp4").unlink(missing_ok=True)
     except OSError:  # streaming to a player on Windows; the sweep below and later ones retry

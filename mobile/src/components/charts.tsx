@@ -7,10 +7,11 @@ import { theme as t } from '../lib/theme'
 const PAD = { l: 36, r: 8, t: 8, b: 20 }
 
 // Measures its width, draws y gridlines, hands scalers to the children.
-function Frame({ height, x, y, children }: {
+function Frame({ height, x, y, mid = (y[0] + y[1]) / 2, children }: {
   height: number
   x: [number, number]
   y: [number, number]
+  mid?: number // the middle gridline
   children: (sx: (v: number) => number, sy: (v: number) => number, w: number) => ReactNode
 }) {
   const [w, setW] = useState(0)
@@ -20,7 +21,7 @@ function Frame({ height, x, y, children }: {
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height }}>
       {w > 0 && (
         <Svg width={w} height={height}>
-          {[y[0], (y[0] + y[1]) / 2, y[1]].map((v, i) => (
+          {[y[0], mid, y[1]].map((v, i) => (
             <G key={i}>
               <Line x1={PAD.l} x2={w - PAD.r} y1={sy(v)} y2={sy(v)} stroke={t.border} strokeWidth={1} />
               <SvgText x={PAD.l - 4} y={sy(v) + 4} fill={t.textMuted} fontSize={10} textAnchor="end">{v.toFixed(2)}</SvgText>
@@ -49,7 +50,7 @@ export function TraceChart({ samples, reps = [], excluded = [], playhead, height
 }) {
   if (!samples.length) return null
   return (
-    <Frame height={height} x={[samples[0].t, samples[samples.length - 1].t]} y={range([...samples.map((p) => p.v), 0])}>
+    <Frame height={height} x={[samples[0].t, samples[samples.length - 1].t]} y={range([...samples.map((p) => p.v), 0])} mid={0}>
       {(sx, sy) => (
         <>
           {reps.map((r, i) => (

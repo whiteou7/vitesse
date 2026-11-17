@@ -277,6 +277,7 @@ export default function SetScreen() {
       )}
 
       <Card style={{ gap: 12 }}>
+        <Text style={{ color: t.textMuted, fontFamily: t.mono }}>Recorded {when(set.start)}</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Stat label="Reps" value={reps.length} />
           <Stat label="Best" value={fmt(top)} />

@@ -19,6 +19,7 @@ rep = {"start": 15.0, "end": 16.0, "rom": 0.5, "mean_velocity": 0.5, "peak_veloc
 samples = [[i / 10, 0.0] for i in range(400)]  # every 0.1 s of the 40 s set
 s = {"id": sid, "start": 0, "stop": 40, "offset": 1.5, "samples": samples, "reps": [rep, {**rep, "start": 18.0, "end": 19.2}]}
 (d / "session.json").write_text(json.dumps(s))
+real_finish = server.finish
 server.finish = lambda s: server.save_session(s)  # no live samples here, keep the reps above
 
 src = (d / "src.mp4").read_bytes()
@@ -62,8 +63,17 @@ assert not (d / first).exists()  # the old cut is swept
 ts = [p[0] for p in got["samples"]]
 assert abs(ts[0] - 10.0) < 1e-9 and abs(ts[-1] - 29.2) < 1e-9, (ts[0], ts[-1])  # video 0..19.2 s at offset -10
 
-# removing the video brings the whole set's data back
+# removing the video cuts the data like a set recorded without one: 10 s around the reps, 5..29.2 s
 assert client.delete(f"/api/sessions/{sid}/video").status_code == 200
-assert len(client.get(f"/api/sessions/{sid}").get_json()["samples"]) == 400
-assert "samples_full" not in json.loads((d / "session.json").read_text())
+ts = [p[0] for p in client.get(f"/api/sessions/{sid}").get_json()["samples"]]
+assert abs(ts[0] - 5.0) < 1e-9 and abs(ts[-1] - 29.2) < 0.05, (ts[0], ts[-1])
+assert len(json.loads((d / "session.json").read_text())["samples_full"]) == 400  # kept for a later video
+
+# a set recorded without video is cut the same way when it stops
+server.window = lambda a, b: samples
+server.find_reps = lambda t, v: [rep]
+s2 = {"id": "20260101-130000", "start": 0, "stop": 40}
+real_finish(s2)
+ts = [p[0] for p in s2["samples"]]
+assert abs(ts[0] - 5.0) < 1e-9 and abs(ts[-1] - 26.0) < 1e-9 and len(s2["samples_full"]) == 400, (ts[0], ts[-1])
 print("ok")
