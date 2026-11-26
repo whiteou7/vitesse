@@ -1,5 +1,9 @@
 import { Tabs } from 'expo-router'
 import { theme as t } from '../../lib/theme'
+import { InfoButton } from '../../components/ui'
+import type { HelpTopic } from '../../lib/help'
+
+const info = (topic: HelpTopic) => ({ headerRight: () => <InfoButton topic={topic} style={{ marginRight: 16 }} /> })
 
 export default function TabsLayout() {
   return (
@@ -16,10 +20,10 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Record', headerShown: false }} />
-      <Tabs.Screen name="load" options={{ title: 'Load' }} />
-      <Tabs.Screen name="history" options={{ title: 'History' }} />
-      <Tabs.Screen name="trends" options={{ title: 'Trends' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="load" options={{ title: 'Load', ...info('load') }} />
+      <Tabs.Screen name="history" options={{ title: 'History', ...info('history') }} />
+      <Tabs.Screen name="trends" options={{ title: 'Trends', ...info('trends') }} />
+      <Tabs.Screen name="settings" options={{ title: 'Settings', ...info('settings') }} />
     </Tabs>
   )
 }

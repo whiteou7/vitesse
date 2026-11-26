@@ -53,18 +53,18 @@ export default function Load() {
       <Card style={{ gap: 8 }}>
         {planned != null ? (
           <>
-            <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>Load</Text>
+            <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>Suggested weight</Text>
             <Text style={{ color: t.accent, fontFamily: t.mono, fontSize: 40, fontWeight: '700' }}>
               {fmt(Math.round(planned / step) * step, step % 1 ? 1 : 0)} {settings.units}
             </Text>
             <Text style={{ color: t.textMuted }}>
-              Exact {fmt(planned, 1)} {settings.units}, rounded to {step} {settings.units}. Rep constant k {fmt(k, 1)} for {exercise}.
+              Rounded to the nearest {step} {settings.units} (exact {fmt(planned, 1)} {settings.units}).
             </Text>
-            {rpe < 6 && <Text style={{ color: t.textMuted }}>A warmup easier than RPE 6 gives a rough number.</Text>}
+            {rpe < 6 && <Text style={{ color: t.textMuted }}>Your warmup felt easy, so this is a rough guess. A warmup at RPE 6 or harder gives a better one.</Text>}
           </>
         ) : (
           <Text style={{ color: filled ? t.danger : t.textMuted }}>
-            {filled ? 'Reps must be whole numbers from 1 to 30, RPE felt 1 to 10, target RPE 5 to 10.' : 'Fill in all five fields.'}
+            {filled ? 'Reps must be whole numbers from 1 to 30, RPE felt 1 to 10, and target RPE 5 to 10.' : 'Fill in all five boxes to see your suggested weight.'}
           </Text>
         )}
       </Card>

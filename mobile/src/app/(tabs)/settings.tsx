@@ -53,7 +53,7 @@ function TrackerWifi() {
     setResult({ ok: true, text: 'Looking for the tracker. This can take a minute.' })
     try {
       const status = await sendWifi(ssid, password)
-      setResult(WIFI_RESULTS[status] ?? { ok: false, text: `Unexpected answer: ${status}` })
+      setResult(WIFI_RESULTS[status] ?? { ok: false, text: 'The tracker sent an unexpected reply. Try again.' })
     } catch (e) {
       setResult({ ok: false, text: (e as Error).message })
     } finally {
@@ -64,7 +64,7 @@ function TrackerWifi() {
   return (
     <Card style={{ gap: 12 }}>
       <Text style={title}>Tracker WiFi</Text>
-      <Text style={{ color: t.textMuted }}>Press the BOOT button on the tracker. When its screen shows BLE config, send.</Text>
+      <Text style={{ color: t.textMuted }}>Press the BOOT button on the tracker. When its screen shows BLE config, tap Send to tracker.</Text>
       <Field label="WiFi name" value={ssid} onChangeText={setSsid} autoCapitalize="none" autoCorrect={false} />
       <Field label="Password" value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} secureTextEntry />
       <Button title="Send to tracker" variant="secondary" busy={sending} onPress={send} />
@@ -124,7 +124,7 @@ function LiftVariations({ lift, taken }: { lift: string; taken: string[] }) {
         <View key={v.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: t.text, flex: 1 }}>{v.name}</Text>
           <Chip
-            label={v.learn ? 'Learn: on' : 'Learn: off'}
+            label={v.learn ? 'Learning on' : 'Learning off'}
             selected={v.learn}
             onPress={() => save(list.map((x, j) => (j === i ? { ...x, learn: !x.learn } : x)))}
           />
@@ -167,7 +167,7 @@ function Lifts() {
     <Card style={{ gap: 12 }}>
       <Text style={title}>Lifts and variations</Text>
       <Text style={{ color: t.textMuted }}>
-        Pick a variation on the Record page. To turn a lift you added as its own lift into a variation, type its name under the main lift. Its sets count toward the main lift's RPE curve and 1RM constants when learning is on. You can still turn learning off for any one set on its page.
+        Add variations such as pause squat, then pick them on the Record page. With learning on, a variation's sets help personalise its main lift's estimates. You can turn learning off for any one set on its page.
       </Text>
       {lifts.map((l) => <LiftVariations key={l} lift={l} taken={taken} />)}
       <View style={{ gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border }}>
@@ -193,7 +193,7 @@ export default function Settings() {
     setBaseUrl(url) // getStatus uses the global base; restore it unless the user saves
     try {
       const st = await getStatus()
-      setResult({ ok: true, text: `Connected. Tracker ${st.device_online ? 'online' : 'offline'}.` })
+      setResult({ ok: true, text: `Connected. ${st.device_online ? 'The tracker is ready.' : 'The tracker is not connected yet.'}` })
     } catch (e) {
       setResult({ ok: false, text: (e as Error).message })
     } finally {
@@ -207,7 +207,7 @@ export default function Settings() {
       <Card style={{ gap: 12 }}>
         <Text style={title}>Server</Text>
         <Field label="Server URL" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" onEndEditing={() => url.trim() && s.update({ serverUrl: url.trim() })} />
-        <Button title="Test" variant="secondary" busy={testing} onPress={test} />
+        <Button title="Test connection" variant="secondary" busy={testing} onPress={test} />
         {result && <Text style={{ color: result.ok ? t.accent : t.danger }}>{result.text}</Text>}
       </Card>
       <TrackerWifi />
@@ -216,11 +216,11 @@ export default function Settings() {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {(['kg', 'lb'] as const).map((u) => <Chip key={u} label={u} selected={s.units === u} onPress={() => s.update({ units: u })} />)}
         </View>
-        <NumField label="Default sync offset (s)" value={s.offset} min={-5} max={5} onChange={(offset) => s.update({ offset })} />
+        <NumField label="Default video shift (s)" value={s.offset} min={-5} max={5} onChange={(offset) => s.update({ offset })} />
       </Card>
       <Card style={{ gap: 12 }}>
         <Text style={title}>Recording quality</Text>
-        <Text style={{ color: t.textMuted }}>For filming in the app. Videos upload as recorded, nothing is compressed. A phone that can't film 4K falls back to its best size.</Text>
+        <Text style={{ color: t.textMuted }}>For filming in the app. Higher settings look better but make bigger files. A phone that can't film 4K uses its best size.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {VIDEO_QUALITIES.map((q) => <Chip key={q.value} label={q.label} selected={s.videoQuality === q.value} onPress={() => s.update({ videoQuality: q.value })} />)}
         </View>
@@ -228,6 +228,10 @@ export default function Settings() {
           {VIDEO_BITRATES.map((b) => <Chip key={b} label={`${b} Mbps`} selected={s.videoBitrate === b} onPress={() => s.update({ videoBitrate: b })} />)}
         </View>
         <Text style={{ color: t.textMuted, fontSize: 12 }}>About {Math.round((s.videoBitrate * 60) / 8)} MB per minute.</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: t.text, flex: 1 }}>Save a copy of each video to the gallery</Text>
+          <Chip label={s.saveToGallery ? 'On' : 'Off'} selected={s.saveToGallery} onPress={() => s.update({ saveToGallery: !s.saveToGallery })} />
+        </View>
       </Card>
       <Lifts />
     </ScrollView>

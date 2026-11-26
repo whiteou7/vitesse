@@ -67,7 +67,7 @@ export default function Trends() {
       {error ? <ErrorCard message={error} onRetry={load} /> : null}
       <LiftPicker lift={exercise} variation={variant} extra={names} onChange={(lift, v) => (setPicked(lift), setVariant(v))} />
       <Card style={{ gap: 8 }}>
-        <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Rep speed (m/s) vs RPE</Text>
+        <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Bar speed vs effort (RPE)</Text>
         {start ? (
           <>
             <CurveChart
@@ -80,16 +80,16 @@ export default function Trends() {
             />
             <Text style={{ color: t.textMuted }}>
               {pts.length
-                ? `Dashed: starting curve. Solid: your curve, learned from the dots, the ${pts.length} reps of your ${rated} ${rated === 1 ? 'set' : 'sets'} with a felt RPE of 6 or more.`
-                : 'Dashed: starting curve. Enter the RPE you felt on a set to start your own curve.'}
+                ? `Dashed line: typical lifter. Solid line: you, based on ${pts.length} reps from ${rated} ${rated === 1 ? 'set' : 'sets'} where you entered an RPE of 6 or more.`
+                : 'Dashed line: typical lifter. Enter how hard a set felt (RPE) on its page to start your own line.'}
             </Text>
           </>
         ) : (
-          <Text style={{ color: t.textMuted }}>No curve for {exercise} until you enter a felt RPE on one of its sets.</Text>
+          <Text style={{ color: t.textMuted }}>Enter how hard a {exercise} set felt (RPE) on its page to see this graph.</Text>
         )}
       </Card>
       <Card style={{ gap: 8 }}>
-        <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Estimated 1RM per day, {shown} ({settings.units})</Text>
+        <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Estimated max (1RM), {shown} ({settings.units})</Text>
         {rmDays.length ? (
           <>
             <LineChart points={rmDays} labels={[rmDays[0].label, latest.label]} />
@@ -100,13 +100,13 @@ export default function Trends() {
               </Text>
               {prev.length ? (
                 <Text style={{ color: t.textMuted }}>
-                  {`${pct > 0 ? '+' : ''}${fmt(pct, 1)}% vs previous ${prev.length} ${prev.length === 1 ? 'day' : 'days'}`}
+                  {`${pct > 0 ? '+' : ''}${fmt(pct, 1)}% compared with your last ${prev.length} training ${prev.length === 1 ? 'day' : 'days'}`}
                 </Text>
               ) : null}
             </View>
           </>
         ) : (
-          <Text style={{ color: t.textMuted }}>Needs {shown} sets with a load.</Text>
+          <Text style={{ color: t.textMuted }}>Record {shown} sets with the weight entered to see this graph.</Text>
         )}
       </Card>
     </ScrollView>

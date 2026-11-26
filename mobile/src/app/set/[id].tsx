@@ -236,7 +236,7 @@ export default function SetScreen() {
             {upload.state === 'uploading'
               ? `Uploading video ${Math.round(upload.progress * 100)}%`
               : upload.state === 'failed'
-                ? `Video upload failed${upload.error ? `: ${upload.error}` : ''}`
+                ? `The video didn't upload. Check your connection and try again.${upload.error ? ` (${upload.error})` : ''}`
                 : 'Video waiting to upload'}
           </Text>
           {upload.state !== 'uploading' && <Button title="Retry upload" variant="secondary" onPress={() => uploadPending(id, () => {})} />}
@@ -265,10 +265,10 @@ export default function SetScreen() {
               >
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                   <Text style={{ color: t.text, fontFamily: t.mono }}>{when(at.start)} · {clock(a.duration)}</Text>
-                  {at.covered > 0 && <Text style={{ color: t.accent, fontSize: 12, fontWeight: '600' }}>covers this set</Text>}
+                  {at.covered > 0 && <Text style={{ color: t.accent, fontSize: 12, fontWeight: '600' }}>Matches this set</Text>}
                 </View>
                 <Text style={{ color: edited ? t.danger : t.textMuted, fontSize: 12 }}>
-                  {a.filename} · {fmt(mb, 0)} MB{edited ? ' · edited copy, its time is the original’s so sync may be off: pick the original' : ''}
+                  {a.filename} · {fmt(mb, 0)} MB{edited ? ' · edited copy, the original lines up better' : ''}
                 </Text>
               </Pressable>
             )
@@ -280,22 +280,23 @@ export default function SetScreen() {
         <Text style={{ color: t.textMuted, fontFamily: t.mono }}>Recorded {when(set.start)}</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Stat label="Reps" value={reps.length} />
-          <Stat label="Best" value={fmt(top)} />
-          <Stat label="Mean" value={fmt(meanOf(reps))} />
-          <Stat label="Loss %" value={fmt(lossPct(reps), 0)} />
+          <Stat label="Fastest" value={fmt(top)} unit="m/s" />
+          <Stat label="Avg" value={fmt(meanOf(reps))} unit="m/s" />
+          <Stat label="Drop %" value={fmt(lossPct(reps), 0)} />
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Stat label="RPE est" value={rpeText(est)} />
-          <Stat label="1RM est" value={rm == null ? '-' : fmt(showLoad(settings, rm), 1)} unit={rm == null ? undefined : settings.units} />
+          <Stat label="Est. RPE" value={rpeText(est)} />
+          <Stat label="Est. 1RM" value={rm == null ? '-' : fmt(showLoad(settings, rm), 1)} unit={rm == null ? undefined : settings.units} />
         </View>
         <TraceChart samples={trace} reps={set.reps} excluded={set.excluded} playhead={hasVideo ? sampleTime : undefined} />
       </Card>
 
       <Card style={{ padding: 0 }}>
         <View style={{ flexDirection: 'row', padding: 12 }}>
-          {['#', 'Mean', 'Peak', 'ROM cm', 'Time s', 'Loss %'].map((h) => <Text key={h} style={head}>{h}</Text>)}
+          {['#', 'Avg', 'Peak', 'Range cm', 'Time s', 'Drop %'].map((h) => <Text key={h} style={head}>{h}</Text>)}
         </View>
-        {set.reps.length === 0 && <Text style={{ color: t.textMuted, padding: 12 }}>No reps found in this recording.</Text>}
+        {set.reps.length === 0 && <Text style={{ color: t.textMuted, padding: 12 }}>No reps found in this set.</Text>}
+        {set.reps.length > 0 && <Text style={{ color: t.textMuted, fontSize: 12, paddingHorizontal: 12, paddingBottom: 8 }}>Tap a rep to jump to it in the video. Long press to leave it out.</Text>}
         {set.reps.map((r, i) => {
           const out = !!set.excluded?.includes(i)
           return (
@@ -322,7 +323,8 @@ export default function SetScreen() {
 
       {hasVideo && (
         <Card style={{ gap: 8 }}>
-          <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>Sync</Text>
+          <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>Line up video</Text>
+          <Text style={{ color: t.textMuted, fontSize: 12 }}>If the speed numbers run ahead of or behind the movement, shift the video.</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Button title="-1" variant="secondary" onPress={() => nudge(-1)} />
             <Button title="-0.1" variant="secondary" onPress={() => nudge(-0.1)} />
@@ -330,13 +332,13 @@ export default function SetScreen() {
             <Button title="+0.1" variant="secondary" onPress={() => nudge(0.1)} />
             <Button title="+1" variant="secondary" onPress={() => nudge(1)} />
           </View>
-          {set.has_video && !local && <Text style={{ color: t.textMuted, fontSize: 12 }}>The server keeps 10 s before the first rep and after the last. A big sync change cuts again from the full video.</Text>}
+          {set.has_video && !local && <Text style={{ color: t.textMuted, fontSize: 12 }}>The saved video is trimmed to your reps, with 10 s either side.</Text>}
           <Button title="Remove video" variant="secondary" busy={busy === 'unvideo'} onPress={unvideo} />
         </Card>
       )}
 
       <Card style={{ gap: 12 }}>
-        <Field label="Exercise" defaultValue={set.exercise ?? ''} maxLength={40} onEndEditing={(e) => save({ exercise: e.nativeEvent.text })} />
+        <Field label="Lift" defaultValue={set.exercise ?? ''} maxLength={40} onEndEditing={(e) => save({ exercise: e.nativeEvent.text })} />
         <Field
           label={`Load (${settings.units})`}
           value={load}
@@ -345,7 +347,7 @@ export default function SetScreen() {
           onEndEditing={() => save({ load_kg: load && !isNaN(+load) ? toKg(settings, +load) : null })}
         />
         <Field
-          label={`RPE felt${rpe && felt >= 1 && felt <= 10 ? ` (${rpeRange(felt)})` : ''}`}
+          label={`RPE felt${rpe && felt >= 1 && felt <= 10 ? ` (${rpeRange(felt)})` : ' (how hard it felt, 1-10)'}`}
           value={rpe}
           keyboardType="decimal-pad"
           onChangeText={setRpe}
@@ -354,25 +356,26 @@ export default function SetScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: t.textMuted, flex: 1 }}>
             {learn
-              ? `Trains your ${lift} RPE curve and 1RM constants. Turn off for a misgrooved set.`
-              : `Kept out of your ${lift} RPE curve and 1RM constants.`}
+              ? `Helps personalise your ${lift} estimates. Turn off for a bad or unusual set.`
+              : `Not used for your ${lift} estimates.`}
           </Text>
-          <Chip label={learn ? 'Learn: on' : 'Learn: off'} selected={learn} onPress={() => save({ learn: !learn })} />
+          <Chip label={learn ? 'Learning on' : 'Learning off'} selected={learn} onPress={() => save({ learn: !learn })} />
         </View>
         <Field label="Notes" defaultValue={set.notes ?? ''} maxLength={500} multiline onEndEditing={(e) => save({ notes: e.nativeEvent.text })} />
       </Card>
 
       {set.has_video && (
         <Card style={{ gap: 12 }}>
-          {set.render_state?.startsWith('failed') && <Text style={{ color: t.danger }}>{set.render_state}</Text>}
+          <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Speed overlay video</Text>
+          {set.render_state?.startsWith('failed') && <Text style={{ color: t.danger }}>Making the video failed. Try again.</Text>}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button title="Side panel" variant={layout === 'panel' ? 'primary' : 'secondary'} style={{ flex: 1 }} onPress={() => setLayout('panel')} />
             <Button title="Corner box" variant={layout === 'box' ? 'primary' : 'secondary'} style={{ flex: 1 }} onPress={() => setLayout('box')} />
           </View>
-          <Button title={running ? 'Rendering...' : hasRender ? 'Render again' : 'Render with overlay'} busy={running || busy === 'render'} onPress={render} />
+          <Button title={running ? 'Making video...' : hasRender ? 'Make again' : 'Make overlay video'} busy={running || busy === 'render'} onPress={render} />
           {hasRender && !running && (
             <>
-              <Button title={rendered ? 'Play original' : 'Play render'} variant="secondary" onPress={() => setRendered(!rendered)} />
+              <Button title={rendered ? 'Play original' : 'Play overlay video'} variant="secondary" onPress={() => setRendered(!rendered)} />
               <Button title="Save to gallery" variant="secondary" busy={busy === 'gallery'} onPress={gallery} />
               <Button title="Share" variant="secondary" busy={busy === 'share'} onPress={share} />
             </>

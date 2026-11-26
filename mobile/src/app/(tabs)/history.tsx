@@ -29,7 +29,7 @@ function Row({ set, est }: { set: SetSummary; est?: Estimate }) {
   const settings = useSettings()
   const { state } = useUploadState(set.id)
   const reps = fullReps(set)
-  const mark = state === 'none' ? (set.has_video ? 'video' : '') : state === 'failed' ? 'upload failed' : 'uploading'
+  const mark = state === 'none' ? (set.has_video ? 'video' : '') : state === 'failed' ? 'upload failed' : 'uploading video'
   const last = reps[reps.length - 1]
   const guess = est?.rpe ? (est.rpe.rpe <= 5 ? '≤5' : rpeRange(est.rpe.rpe)) : null // the ± band stays on the set screen
   return (
@@ -46,7 +46,7 @@ function Row({ set, est }: { set: SetSummary; est?: Estimate }) {
           {!!mark && <Text style={{ color: state === 'failed' ? t.danger : t.textMuted, fontSize: 12 }}>{mark}</Text>}
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Col label="Last rep">
+          <Col label="Last rep avg">
             <Text style={val}>{last ? fmt(last.mean_velocity) : '-'}<Text style={small}> m/s</Text></Text>
           </Col>
           <Col label="RPE" flex={1.2}>
@@ -59,7 +59,7 @@ function Row({ set, est }: { set: SetSummary; est?: Estimate }) {
               <Text style={[val, { color: t.textMuted }]}>{guess ?? '-'}{guess && <Text style={small}> est</Text>}</Text>
             )}
           </Col>
-          <Col label="e1RM">
+          <Col label="Est. 1RM">
             <Text style={val}>
               {est?.rm != null ? fmt(showLoad(settings, est.rm), 0) : '-'}
               {est?.rm != null && <Text style={small}> {settings.units}</Text>}
@@ -132,7 +132,7 @@ export default function History() {
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={t.accent} />}
-        ListEmptyComponent={<Text style={{ color: t.textMuted, padding: 16 }}>No sets yet.</Text>}
+        ListEmptyComponent={<Text style={{ color: t.textMuted, padding: 16 }}>No sets yet. Record one on the Record tab.</Text>}
       />
     </View>
   )

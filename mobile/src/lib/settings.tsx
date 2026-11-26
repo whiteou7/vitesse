@@ -14,6 +14,7 @@ export type Settings = {
   variations: Record<string, Variation[]> // main lift -> its variations
   videoQuality: VideoQuality // in-app recording resolution
   videoBitrate: number // in-app recording bitrate, Mbps
+  saveToGallery: boolean // keep a copy of each in-app recording in the phone's gallery
 }
 export type VideoQuality = '720p' | '1080p' | '2160p'
 export const VIDEO_QUALITIES: { value: VideoQuality; label: string }[] = [
@@ -33,6 +34,7 @@ const DEFAULTS: Settings = {
   variations: {},
   videoQuality: '720p',
   videoBitrate: 4,
+  saveToGallery: true,
 }
 const KEY = 'settings'
 

@@ -1,15 +1,22 @@
 import { Stack } from 'expo-router'
+import * as ScreenOrientation from 'expo-screen-orientation'
+import { useEffect } from 'react'
+import { InfoButton } from '../components/ui'
 import { StatusBar } from 'expo-status-bar'
 import { SettingsProvider } from '../lib/settings'
 import { theme as t } from '../lib/theme'
 
 export default function RootLayout() {
+  // Portrait everywhere; the Record screen unlocks landscape on its own.
+  useEffect(() => {
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {})
+  }, [])
   return (
     <SettingsProvider>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerStyle: { backgroundColor: t.surface }, headerTintColor: t.text, contentStyle: { backgroundColor: t.bg } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="set/[id]" options={{ title: 'Set' }} />
+        <Stack.Screen name="set/[id]" options={{ title: 'Set', headerRight: () => <InfoButton topic="set" /> }} />
       </Stack>
     </SettingsProvider>
   )

@@ -1,0 +1,65 @@
+// Instructions shown by the info button on each screen.
+export type HelpTopic = 'record' | 'load' | 'history' | 'trends' | 'settings' | 'set'
+export type Help = { title: string; items: { heading: string; text: string }[] }
+
+export const HELP: Record<HelpTopic, Help> = {
+  record: {
+    title: 'Recording a set',
+    items: [
+      { heading: 'Before you start', text: 'Clip the tracker to the bar and switch it on. The dot at the top turns green when the tracker is online.' },
+      { heading: 'Pick the lift', text: 'Choose the lift, and a variation if you use one. Enter the weight on the bar so the app can estimate your max.' },
+      { heading: 'Film the set', text: 'Prop the phone up so the whole bar path is in view. Tap Rotate to film in landscape. The video records with sound and a copy is saved to your gallery when you stop.' },
+      { heading: 'Record and stop', text: 'Tap Record, do your reps, then tap Stop set. Live speed shows while you lift, and the set opens when you stop.' },
+      { heading: 'Learning on or off', text: 'With learning on, the set helps personalise your effort (RPE) and max estimates. Turn it off for a bad or unusual set.' },
+      { heading: 'Own camera', text: 'Tap "Film in app" to switch to your own camera. Then only the tracker records, and you add the video on the set page afterwards.' },
+    ],
+  },
+  load: {
+    title: 'Planning your load',
+    items: [
+      { heading: 'What it does', text: 'Suggests the weight for your main set based on your last warmup set.' },
+      { heading: 'Last warmup', text: 'Enter the weight, the reps you did and how hard it felt (RPE 1 to 10, where 10 means no reps left).' },
+      { heading: 'Main set', text: 'Enter the reps you plan to do and how hard you want the set to feel.' },
+      { heading: 'Tip', text: 'A warmup that felt RPE 6 or harder gives the best suggestion. The more sets you log, the better it fits you.' },
+    ],
+  },
+  history: {
+    title: 'Your history',
+    items: [
+      { heading: 'Your sets', text: 'Every recorded set, newest first and grouped by day. Tap a set to see its reps, video and graph.' },
+      { heading: 'Filter', text: 'Pick a lift at the top to see only its sets.' },
+      { heading: 'Numbers', text: 'Last rep is the average speed of the final rep. RPE is how hard the set was (est means estimated from bar speed). Est. 1RM is your estimated one rep max.' },
+      { heading: 'Refresh', text: 'Pull down to refresh the list.' },
+    ],
+  },
+  trends: {
+    title: 'Your trends',
+    items: [
+      { heading: 'Speed vs effort', text: 'Shows how bar speed drops as a set gets harder. The dashed line is a starting estimate; the solid line is your own, learned from sets where you entered how hard they felt.' },
+      { heading: 'Estimated max', text: 'Your estimated one rep max for each training day, from sets with a weight entered.' },
+      { heading: 'Get better estimates', text: 'Enter the RPE you felt on your sets. Sets of RPE 6 or harder teach the app the most.' },
+    ],
+  },
+  settings: {
+    title: 'Settings',
+    items: [
+      { heading: 'Server', text: 'The address the app sends your sets to. Tap Test to check the connection.' },
+      { heading: 'Tracker WiFi', text: 'Connects the tracker to your WiFi over Bluetooth. Press the button on the tracker until its screen says BLE config, then send.' },
+      { heading: 'Units and video shift', text: 'Pick kg or lb. Video shift moves new videos forward or back if the speed numbers run ahead of or behind the movement.' },
+      { heading: 'Recording', text: 'Video size and quality for filming in the app, and whether a copy of each video is saved to your gallery.' },
+      { heading: 'Lifts', text: 'Add your own lifts and variations such as pause squat. A variation counts toward its main lift\'s estimates while learning is on.' },
+    ],
+  },
+  set: {
+    title: 'Set details',
+    items: [
+      { heading: 'Video', text: 'Plays the set with the live bar speed and rep number on top. Tap a rep in the table to jump to it.' },
+      { heading: 'Graph', text: 'Bar speed over the set, with each rep shaded. Pinch or use + and - to zoom in, and drag sideways to move along.' },
+      { heading: 'Numbers', text: 'Avg is the average speed of a rep, Peak its top speed, Range how far the bar moved, and Drop how much slower it was than your fastest rep.' },
+      { heading: 'Leave a rep out', text: 'Long press a rep to leave it out of the numbers, and again to bring it back.' },
+      { heading: 'Line up video', text: 'If the speed numbers run ahead of or behind the movement, nudge the video with the buttons.' },
+      { heading: 'Speed overlay video', text: 'Makes a copy of the video with the speed drawn on it, ready to save or share.' },
+      { heading: 'Details', text: 'Fix the lift name, weight, how hard it felt (RPE) and notes. Entering RPE improves your estimates.' },
+    ],
+  },
+}
