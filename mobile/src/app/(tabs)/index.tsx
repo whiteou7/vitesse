@@ -1,8 +1,8 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { useFocusEffect, useRouter } from 'expo-router'
 import * as ScreenOrientation from 'expo-screen-orientation'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getStatus, startSet, stopSet } from '../../lib/api'
 import { toKg, useSettings } from '../../lib/settings'
@@ -10,6 +10,7 @@ import { fullReps } from '../../lib/metrics'
 import { theme as t } from '../../lib/theme'
 import { addPending, pendingUri, uploadPending } from '../../lib/uploads'
 import { autoSave, prepareGallery, saveToGallery } from '../../lib/gallery'
+import { lockOrientation } from '../../lib/orientation'
 import { Camera, type CameraHandle } from '../../components/Camera'
 import { Button, Chip, ErrorCard, Field, fmt, InfoButton } from '../../components/ui'
 import { LiftPicker } from '../../components/LiftPicker'
@@ -40,6 +41,8 @@ export default function Record() {
   const [status, setStatus] = useState<Awaited<ReturnType<typeof getStatus>> | null>(null)
   const [focused, setFocused] = useState(true)
   const [fg, setFg] = useState(AppState.currentState === 'active')
+  const root = useRef<ComponentRef<typeof View>>(null)
+  const [kb, setKb] = useState(0) // how much of this screen the keyboard covers
   const run = useRef<{ id: string; video: Promise<string | undefined>; stopped: boolean }>(null)
 
   const recordingRef = useRef(false)
@@ -50,9 +53,9 @@ export default function Record() {
   // Landscape is allowed on this screen only, and never changes while a set is recording.
   useFocusEffect(
     useCallback(() => {
-      if (!recordingRef.current) ScreenOrientation.lockAsync(landscape ? L.LANDSCAPE : L.PORTRAIT_UP).catch(() => {})
+      if (!recordingRef.current) lockOrientation(landscape ? L.LANDSCAPE : L.PORTRAIT_UP).catch(() => {})
       return () => {
-        if (!recordingRef.current) ScreenOrientation.lockAsync(L.PORTRAIT_UP).catch(() => {})
+        if (!recordingRef.current) lockOrientation(L.PORTRAIT_UP).catch(() => {})
       }
     }, [landscape]),
   )
@@ -66,11 +69,20 @@ export default function Record() {
     return () => ScreenOrientation.removeOrientationChangeListener(sub)
   }, [])
   useEffect(() => {
-    if (recording) ScreenOrientation.getOrientationAsync().then((o) => ScreenOrientation.lockAsync(exactLock(o))).catch(() => {})
+    if (recording) ScreenOrientation.getOrientationAsync().then((o) => lockOrientation(exactLock(o))).catch(() => {})
   }, [recording])
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => setFg(s === 'active'))
     return () => sub.remove()
+  }, [])
+  // Android draws edge to edge, so the keyboard covers the Record button unless the panel moves up by the overlap.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    const show = Keyboard.addListener('keyboardDidShow', (e) =>
+      root.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => setKb(Math.max(0, y + h - e.endCoordinates.screenY))),
+    )
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0))
+    return () => (show.remove(), hide.remove())
   }, [])
   // A browser drops the wake lock whenever the page is hidden, so it is taken again on return (fg).
   useEffect(() => {
@@ -157,7 +169,7 @@ export default function Record() {
       await stopSet(r.id)
       setRecording(false)
       recordingRef.current = false
-      ScreenOrientation.lockAsync(L.PORTRAIT_UP).catch(() => {}) // the set page is portrait
+      lockOrientation(L.PORTRAIT_UP).catch(() => {}) // the set page is portrait
       router.push(`/set/${r.id}`)
       saved.finally(() => uploadPending(r.id))
     } catch (e) {
@@ -170,9 +182,9 @@ export default function Record() {
   const last = reps[reps.length - 1]
 
   return (
-    <View style={s.root}>
+    <View ref={root} style={s.root}>
       {!settings.camera ? (
-        <Text style={s.placeholder}>Filming with your own camera. Record the set with your phone's camera app, then add the video on the set's page.{web ? ' The set keeps recording while you are in the camera app, so come back here to tap Stop set.' : ''}</Text>
+        <Text style={s.placeholder}>Camera off</Text>
       ) : !focused && !recording ? null : (
         <Camera
           key={camKey}
@@ -183,11 +195,11 @@ export default function Record() {
           onReady={() => setCamReady(true)}
           onSound={setWithSound}
           unavailable={(why) => (
-            <Text style={s.placeholder}>{why === 'failed' ? 'The camera is not available.' : 'Camera access is off. Allow it in your phone settings to film here.'} Sets still record bar speed.</Text>
+            <Text style={s.placeholder}>{why === 'failed' ? 'Camera not available' : 'Camera access is off'}</Text>
           )}
         />
       )}
-      <ScrollView style={StyleSheet.absoluteFill} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.overlay, { paddingTop: insets.top + 12, paddingBottom: 16 }]}>
+      <ScrollView style={StyleSheet.absoluteFill} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.overlay, { paddingTop: insets.top + 12, paddingBottom: 16 + kb, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }]}>
         {/* Status and camera mode at the top, the rest at the bottom, so the camera view stays clear. */}
         <View style={[s.row, { justifyContent: 'space-between', marginBottom: 'auto' }]}>
           <View style={[s.row, s.panel, { paddingVertical: 8 }]}>
@@ -221,7 +233,7 @@ export default function Record() {
             <InfoButton topic="record" />
           </View>
         </View>
-        {recording && settings.camera && !withSound && <Text style={[s.text, s.panel]}>Recording without sound. Allow the microphone in your phone settings to record sound.</Text>}
+        {recording && settings.camera && !withSound && <Text style={[s.text, s.panel]}>No sound: microphone access is off</Text>}
         {recording && (
           <View style={s.panel}>
             <Text style={[s.big, { color: t.accent }]}>{fmt(Math.max(status?.velocity ?? 0, 0))}</Text>

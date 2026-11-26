@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { mainLifts, useSettings } from '../lib/settings'
 import { theme as t } from '../lib/theme'
 import { Chip } from './ui'
@@ -24,7 +24,23 @@ export function LiftPicker({ lift, variation, onChange, extra = [], all = false 
         {lifts.map((l) => (
           <Chip key={l} label={l} selected={lift === l} onPress={() => onChange(l, '')} />
         ))}
-        {!!lift && <Chip label={`${variation || 'Variation'} ▾`} selected={!!variation} onPress={() => setOpen(true)} />}
+        {!!lift &&
+          (Platform.OS === 'web' ? (
+            // The browser's own list (the picker wheel on iPhone), laid invisibly over the chip.
+            <View>
+              <Chip label={`${variation || 'Variation'} ▾`} selected={!!variation} onPress={() => {}} />
+              <select
+                aria-label={`${lift} variation`}
+                value={variation}
+                onChange={(e) => onChange(lift, e.target.value)}
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', fontSize: 16 }}
+              >
+                {options.map((name) => <option key={name || '-'} value={name}>{name || `${lift} (no variation)`}</option>)}
+              </select>
+            </View>
+          ) : (
+            <Chip label={`${variation || 'Variation'} ▾`} selected={!!variation} onPress={() => setOpen(true)} />
+          ))}
       </ScrollView>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={s.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Close">
@@ -44,7 +60,7 @@ export function LiftPicker({ lift, variation, onChange, extra = [], all = false 
                   </Text>
                 </Pressable>
               ))}
-              {options.length === 1 && <Text style={[s.option, { color: t.textMuted, paddingVertical: 12 }]}>Add {lift} variations in Settings.</Text>}
+              {options.length === 1 && <Text style={[s.option, { color: t.textMuted, paddingVertical: 12 }]}>No variations</Text>}
             </ScrollView>
           </Pressable>
         </Pressable>

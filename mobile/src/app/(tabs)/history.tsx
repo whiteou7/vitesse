@@ -132,7 +132,7 @@ export default function History() {
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={t.accent} />}
-        ListEmptyComponent={<Text style={{ color: t.textMuted, padding: 16 }}>No sets yet. Record one on the Record tab.</Text>}
+        ListEmptyComponent={<Text style={{ color: t.textMuted, padding: 16 }}>No sets yet</Text>}
       />
     </View>
   )

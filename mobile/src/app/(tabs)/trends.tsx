@@ -36,7 +36,6 @@ export default function Trends() {
   const pts = rpePoints(sets, exercise).map((p) => ({ x: 10 - p.rir, y: p.v }))
   const own = rpeFit(sets, exercise)
   const start = RPE_CURVES[exercise] ?? (own && RPE_CURVES.Squat)
-  const rated = sets.filter((s) => liftOf(s) === exercise && s.learn !== false && s.rpe != null && s.rpe >= 6).length
   const lo = Math.min(5, ...pts.map((p) => p.x))
   const curve = (c: { v0: number; a: number }) =>
     Array.from({ length: 41 }, (_, i) => lo + ((10 - lo) * i) / 40).map((x) => ({ x, y: rpeSpeed(c, 10 - x) }))
@@ -78,14 +77,10 @@ export default function Trends() {
                 ...(own && pts.length ? [{ points: curve(own), color: t.accent }] : []),
               ]}
             />
-            <Text style={{ color: t.textMuted }}>
-              {pts.length
-                ? `Dashed line: typical lifter. Solid line: you, based on ${pts.length} reps from ${rated} ${rated === 1 ? 'set' : 'sets'} where you entered an RPE of 6 or more.`
-                : 'Dashed line: typical lifter. Enter how hard a set felt (RPE) on its page to start your own line.'}
-            </Text>
+            <Text style={{ color: t.textMuted }}>{pts.length ? 'Dashed: typical. Solid: you.' : 'Dashed: typical.'}</Text>
           </>
         ) : (
-          <Text style={{ color: t.textMuted }}>Enter how hard a {exercise} set felt (RPE) on its page to see this graph.</Text>
+          <Text style={{ color: t.textMuted }}>No {exercise} sets with RPE yet</Text>
         )}
       </Card>
       <Card style={{ gap: 8 }}>
@@ -106,7 +101,7 @@ export default function Trends() {
             </View>
           </>
         ) : (
-          <Text style={{ color: t.textMuted }}>Record {shown} sets with the weight entered to see this graph.</Text>
+          <Text style={{ color: t.textMuted }}>No {shown} sets with weight yet</Text>
         )}
       </Card>
     </ScrollView>

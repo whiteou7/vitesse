@@ -3,13 +3,14 @@ import * as ScreenOrientation from 'expo-screen-orientation'
 import { useEffect } from 'react'
 import { InfoButton } from '../components/ui'
 import { StatusBar } from 'expo-status-bar'
+import { lockOrientation } from '../lib/orientation'
 import { SettingsProvider } from '../lib/settings'
 import { theme as t } from '../lib/theme'
 
 export default function RootLayout() {
   // Portrait everywhere; the Record screen unlocks landscape on its own.
   useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {})
+    lockOrientation(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {})
   }, [])
   return (
     <SettingsProvider>

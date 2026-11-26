@@ -174,7 +174,7 @@ export function TraceChart({ samples, reps = [], excluded = [], playhead, height
         </Frame>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={{ color: t.textMuted, fontSize: 12, flex: 1 }}>{isZoomed ? 'Drag to move along the set' : 'Pinch or tap + to zoom in'}</Text>
+        <View style={{ flex: 1 }} />
         {isZoomed && <ZoomButton label="Reset" onPress={() => setWin([t0, t1])} />}
         <ZoomButton label="−" disabled={!isZoomed} onPress={() => zoom(0.5)} />
         <ZoomButton label="+" disabled={span <= minSpan + 1e-6} onPress={() => zoom(2)} />

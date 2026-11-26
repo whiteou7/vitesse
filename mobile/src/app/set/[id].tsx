@@ -234,7 +234,6 @@ export default function SetScreen() {
           {['#', 'Avg', 'Peak', 'ROM cm', 'Time s', 'Drop %'].map((h) => <Text key={h} style={head}>{h}</Text>)}
         </View>
         {set.reps.length === 0 && <Text style={{ color: t.textMuted, padding: 12 }}>No reps found in this set.</Text>}
-        {set.reps.length > 0 && <Text style={{ color: t.textMuted, fontSize: 12, paddingHorizontal: 12, paddingBottom: 8 }}>Tap a rep to jump to it in the video. Long press to leave it out.</Text>}
         {set.reps.map((r, i) => {
           const out = !!set.excluded?.includes(i)
           return (
@@ -262,7 +261,6 @@ export default function SetScreen() {
       {hasVideo && (
         <Card style={{ gap: 8 }}>
           <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>Sync</Text>
-          <Text style={{ color: t.textMuted, fontSize: 12 }}>If the speed numbers run ahead of or behind the movement, shift the video.</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Button title="-1" variant="secondary" onPress={() => nudge(-1)} />
             <Button title="-0.1" variant="secondary" onPress={() => nudge(-0.1)} />
@@ -270,7 +268,6 @@ export default function SetScreen() {
             <Button title="+0.1" variant="secondary" onPress={() => nudge(0.1)} />
             <Button title="+1" variant="secondary" onPress={() => nudge(1)} />
           </View>
-          {set.has_video && !local && <Text style={{ color: t.textMuted, fontSize: 12 }}>The saved video is trimmed to your reps, with 10 s either side.</Text>}
           <Button title="Remove video" variant="secondary" busy={busy === 'unvideo'} onPress={unvideo} />
         </Card>
       )}
@@ -293,9 +290,7 @@ export default function SetScreen() {
         />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: t.textMuted, flex: 1 }}>
-            {learn
-              ? `Helps personalise your ${lift} estimates. Turn off for a bad or unusual set.`
-              : `Not used for your ${lift} estimates.`}
+            Learning
           </Text>
           <Chip label={learn ? 'Learning on' : 'Learning off'} selected={learn} onPress={() => save({ learn: !learn })} />
         </View>

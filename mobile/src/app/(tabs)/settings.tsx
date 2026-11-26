@@ -70,9 +70,6 @@ function TrackerWifi() {
   return (
     <Card style={{ gap: 12 }}>
       <Text style={title}>Tracker WiFi</Text>
-      <Text style={{ color: t.textMuted }}>
-        Save up to {MAX_NETWORKS} networks, such as home and the gym. The tracker joins the strongest one in range. Its Bluetooth is only on for 2 minutes after it starts, and only when it has no WiFi or a weak signal, so send within that time.
-      </Text>
       {list.length === 0 && <Text style={{ color: t.textMuted }}>No networks yet.</Text>}
       {list.map((n) => (
         <View key={n.ssid} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -91,21 +88,7 @@ function TrackerWifi() {
   )
 }
 
-// Browsers can't use Bluetooth, so on the web the tracker's own setup hotspot sets its WiFi.
-function TrackerHotspot() {
-  return (
-    <Card style={{ gap: 12 }}>
-      <Text style={title}>Tracker WiFi</Text>
-      <Text style={{ color: t.textMuted }}>
-        Set the tracker's WiFi from its setup hotspot. When the tracker is in setup, its screen shows Setup and a network named VBT-Tracker-XXXX. Join that network from your phone's WiFi settings (it has no password). The setup page opens by itself, or go to http://192.168.4.1. Save up to {MAX_NETWORKS} networks there, such as home and the gym. The tracker joins the strongest one in range.
-      </Text>
-      <Text style={{ color: t.textMuted }}>
-        Setup turns on by itself for the first 2 minutes after the tracker starts, when it has no saved WiFi, can't join one, or the signal is weak.
-      </Text>
-    </Card>
-  )
-}
-
+// On the web there is no WiFi card: browsers can't use Bluetooth, and the settings info explains the tracker's hotspot.
 // Why a new lift or variation name can't be used, or '' when it can.
 function nameError(name: string, taken: string[]) {
   if (!name) return 'Enter a name'
@@ -199,9 +182,6 @@ function Lifts() {
   return (
     <Card style={{ gap: 12 }}>
       <Text style={title}>Lifts and variations</Text>
-      <Text style={{ color: t.textMuted }}>
-        Add variations such as pause squat, then pick them on the Record page. With learning on, a variation's sets help personalise its main lift's estimates. You can turn learning off for any one set on its page.
-      </Text>
       {lifts.map((l) => <LiftVariations key={l} lift={l} taken={taken} />)}
       <View style={{ gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
@@ -243,7 +223,7 @@ export default function Settings() {
         <Button title="Test connection" variant="secondary" busy={testing} onPress={test} />
         {result && <Text style={{ color: result.ok ? t.accent : t.danger }}>{result.text}</Text>}
       </Card>
-      {Platform.OS === 'web' ? <TrackerHotspot /> : <TrackerWifi />}
+      {Platform.OS !== 'web' && <TrackerWifi />}
       <Card style={{ gap: 12 }}>
         <Text style={title}>Units</Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -253,18 +233,12 @@ export default function Settings() {
       </Card>
       <Card style={{ gap: 12 }}>
         <Text style={title}>Recording quality</Text>
-        <Text style={{ color: t.textMuted }}>
-          {Platform.OS === 'web'
-            ? 'For filming in the app. Higher settings look better but make bigger files. In a browser the most is 1080p; film 4K with your camera app and add it on the set page.'
-            : "For filming in the app. Higher settings look better but make bigger files. A phone that can't film 4K uses its best size."}
-        </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {VIDEO_QUALITIES.filter((q) => Platform.OS !== 'web' || q.value !== '2160p').map((q) => <Chip key={q.value} label={q.label} selected={s.videoQuality === q.value} onPress={() => s.update({ videoQuality: q.value })} />)}
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {VIDEO_BITRATES.map((b) => <Chip key={b} label={`${b} Mbps`} selected={s.videoBitrate === b} onPress={() => s.update({ videoBitrate: b })} />)}
         </View>
-        <Text style={{ color: t.textMuted, fontSize: 12 }}>About {Math.round((s.videoBitrate * 60) / 8)} MB per minute.</Text>
         {Platform.OS !== 'web' && ( // a browser can't save by itself; the set page has a Save video to Photos button
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: t.text, flex: 1 }}>Save a copy of each video to the gallery</Text>
