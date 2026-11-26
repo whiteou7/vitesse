@@ -45,7 +45,7 @@ export const HELP: Record<HelpTopic, Help> = {
     items: [
       { heading: 'Server', text: 'The address the app sends your sets to. Tap Test to check the connection.' },
       { heading: 'Tracker WiFi', text: 'Connects the tracker to your WiFi over Bluetooth. Press the button on the tracker until its screen says BLE config, then send.' },
-      { heading: 'Units and video shift', text: 'Pick kg or lb. Video shift moves new videos forward or back if the speed numbers run ahead of or behind the movement.' },
+      { heading: 'Units and sync', text: 'Pick kg or lb. The default sync offset moves new videos forward or back if the speed numbers run ahead of or behind the movement.' },
       { heading: 'Recording', text: 'Video size and quality for filming in the app, and whether a copy of each video is saved to your gallery.' },
       { heading: 'Lifts', text: 'Add your own lifts and variations such as pause squat. A variation counts toward its main lift\'s estimates while learning is on.' },
     ],
@@ -55,9 +55,9 @@ export const HELP: Record<HelpTopic, Help> = {
     items: [
       { heading: 'Video', text: 'Plays the set with the live bar speed and rep number on top. Tap a rep in the table to jump to it.' },
       { heading: 'Graph', text: 'Bar speed over the set, with each rep shaded. Pinch or use + and - to zoom in, and drag sideways to move along.' },
-      { heading: 'Numbers', text: 'Avg is the average speed of a rep, Peak its top speed, Range how far the bar moved, and Drop how much slower it was than your fastest rep.' },
+      { heading: 'Numbers', text: 'Avg is the average speed of a rep, Peak its top speed, ROM (range of motion) how far the bar moved, and Drop how much slower it was than your fastest rep.' },
       { heading: 'Leave a rep out', text: 'Long press a rep to leave it out of the numbers, and again to bring it back.' },
-      { heading: 'Line up video', text: 'If the speed numbers run ahead of or behind the movement, nudge the video with the buttons.' },
+      { heading: 'Sync', text: 'If the speed numbers run ahead of or behind the movement, nudge the video with the Sync buttons.' },
       { heading: 'Speed overlay video', text: 'Makes a copy of the video with the speed drawn on it, ready to save or share.' },
       { heading: 'Details', text: 'Fix the lift name, weight, how hard it felt (RPE) and notes. Entering RPE improves your estimates.' },
     ],

@@ -216,7 +216,7 @@ export default function Settings() {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {(['kg', 'lb'] as const).map((u) => <Chip key={u} label={u} selected={s.units === u} onPress={() => s.update({ units: u })} />)}
         </View>
-        <NumField label="Default video shift (s)" value={s.offset} min={-5} max={5} onChange={(offset) => s.update({ offset })} />
+        <NumField label="Default sync offset (s)" value={s.offset} min={-5} max={5} onChange={(offset) => s.update({ offset })} />
       </Card>
       <Card style={{ gap: 12 }}>
         <Text style={title}>Recording quality</Text>

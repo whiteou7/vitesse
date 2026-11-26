@@ -293,7 +293,7 @@ export default function SetScreen() {
 
       <Card style={{ padding: 0 }}>
         <View style={{ flexDirection: 'row', padding: 12 }}>
-          {['#', 'Avg', 'Peak', 'Range cm', 'Time s', 'Drop %'].map((h) => <Text key={h} style={head}>{h}</Text>)}
+          {['#', 'Avg', 'Peak', 'ROM cm', 'Time s', 'Drop %'].map((h) => <Text key={h} style={head}>{h}</Text>)}
         </View>
         {set.reps.length === 0 && <Text style={{ color: t.textMuted, padding: 12 }}>No reps found in this set.</Text>}
         {set.reps.length > 0 && <Text style={{ color: t.textMuted, fontSize: 12, paddingHorizontal: 12, paddingBottom: 8 }}>Tap a rep to jump to it in the video. Long press to leave it out.</Text>}
@@ -323,7 +323,7 @@ export default function SetScreen() {
 
       {hasVideo && (
         <Card style={{ gap: 8 }}>
-          <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>Line up video</Text>
+          <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>Sync</Text>
           <Text style={{ color: t.textMuted, fontSize: 12 }}>If the speed numbers run ahead of or behind the movement, shift the video.</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Button title="-1" variant="secondary" onPress={() => nudge(-1)} />
