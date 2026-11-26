@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { setBaseUrl } from './api'
 import { kgToLb } from './metrics'
+import type { WifiNetwork } from './wifiCreds'
 
 export const EXERCISES = ['Squat', 'Bench', 'Deadlift']
 
@@ -15,6 +16,7 @@ export type Settings = {
   videoQuality: VideoQuality // in-app recording resolution
   videoBitrate: number // in-app recording bitrate, Mbps
   saveToGallery: boolean // keep a copy of each in-app recording in the phone's gallery
+  wifiNetworks: WifiNetwork[] // the list last sent to the tracker, so it can be edited and sent again
 }
 export type VideoQuality = '720p' | '1080p' | '2160p'
 export const VIDEO_QUALITIES: { value: VideoQuality; label: string }[] = [
@@ -35,6 +37,7 @@ const DEFAULTS: Settings = {
   videoQuality: '720p',
   videoBitrate: 4,
   saveToGallery: true,
+  wifiNetworks: [],
 }
 const KEY = 'settings'
 

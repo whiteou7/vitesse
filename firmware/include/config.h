@@ -28,8 +28,19 @@
 #endif
 
 #define CONFIG_HOLD_MS 50         // button debounce: a press enters or leaves BLE config
-#define CONFIG_TIMEOUT_MS 300000  // BLE turns itself off after 5 minutes
-#define WIFI_TEST_MS 15000        // time new WiFi credentials get to connect
+#define CONFIG_TIMEOUT_MS 120000  // BLE opened with the button turns itself off after 2 minutes
+
+// BLE setup opens by itself only during the first 2 minutes after boot, and only when the
+// tracker has no saved WiFi, can't join any of them, or the signal is weak. Otherwise it stays
+// off, so it never costs memory or uploads during a session.
+#define BLE_WINDOW_MS 120000
+// Below -75 dBm the link is weak: uploads start to stall and drop. That is also 1 bar on the screen.
+#define WEAK_RSSI_DBM -75
+
+#define MAX_NETWORKS 5        // WiFi networks kept in NVS, the tracker joins the strongest in range
+#define WIFI_JOIN_MS 15000    // time one network gets to connect
+#define WIFI_RETRY_MS 10000   // wait before scanning again when no saved network could be joined
+#define IP_SHOW_MS 10000      // the IP shows on the top line for this long after joining
 
 // Encoder and spool. Check the PPR printed on your encoder (E38S6G5-600B -> 600).
 #define ENCODER_PPR 600

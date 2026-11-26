@@ -4,7 +4,7 @@ import { getStatus, setBaseUrl } from '../../lib/api'
 import { EXERCISES, mainLifts, useSettings, VIDEO_BITRATES, VIDEO_QUALITIES, type Variation } from '../../lib/settings'
 import { theme as t } from '../../lib/theme'
 import { sendWifi } from '../../lib/tracker'
-import { credsError } from '../../lib/wifiCreds'
+import { addError, credsError, describeReply, MAX_NETWORKS, withNetwork, type TrackerReply } from '../../lib/wifiCreds'
 import { Button, Card, Chip, Field } from '../../components/ui'
 
 const title = { color: t.text, fontSize: 16, fontWeight: '600' as const }
@@ -34,26 +34,32 @@ function NumField({ label, value, min, max, onChange }: {
   )
 }
 
-const WIFI_RESULTS: Record<string, { ok: boolean; text: string }> = {
-  ok: { ok: true, text: 'Tracker connected and saved the network.' },
-  fail: { ok: false, text: 'Tracker could not join that network. It stays on the old one, check the name and password.' },
-  bad: { ok: false, text: 'Tracker rejected that name or password.' },
-}
-
 function TrackerWifi() {
+  const s = useSettings()
+  const list = s.wifiNetworks
   const [ssid, setSsid] = useState('')
   const [password, setPassword] = useState('')
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [addMsg, setAddMsg] = useState('')
+  const [result, setResult] = useState<TrackerReply | null>(null)
   const [sending, setSending] = useState(false)
 
+  const add = () => {
+    const name = ssid.trim()
+    const replacing = list.some((n) => n.ssid === name)
+    const error = replacing ? credsError(name, password) : addError(list, name, password)
+    setAddMsg(error ?? '')
+    if (error) return
+    s.update({ wifiNetworks: withNetwork(list, name, password) })
+    setSsid('')
+    setPassword('')
+  }
+
   const send = async () => {
-    const error = credsError(ssid, password)
-    if (error) return setResult({ ok: false, text: error })
+    if (!list.length) return setResult({ ok: false, text: 'Add a network first.' })
     setSending(true)
     setResult({ ok: true, text: 'Looking for the tracker. This can take a minute.' })
     try {
-      const status = await sendWifi(ssid, password)
-      setResult(WIFI_RESULTS[status] ?? { ok: false, text: 'The tracker sent an unexpected reply. Try again.' })
+      setResult(describeReply(await sendWifi(list)))
     } catch (e) {
       setResult({ ok: false, text: (e as Error).message })
     } finally {
@@ -64,10 +70,22 @@ function TrackerWifi() {
   return (
     <Card style={{ gap: 12 }}>
       <Text style={title}>Tracker WiFi</Text>
-      <Text style={{ color: t.textMuted }}>Press the BOOT button on the tracker. When its screen shows BLE config, tap Send to tracker.</Text>
-      <Field label="WiFi name" value={ssid} onChangeText={setSsid} autoCapitalize="none" autoCorrect={false} />
-      <Field label="Password" value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} secureTextEntry />
-      <Button title="Send to tracker" variant="secondary" busy={sending} onPress={send} />
+      <Text style={{ color: t.textMuted }}>
+        Save up to {MAX_NETWORKS} networks, such as home and the gym. The tracker joins the strongest one in range. Its Bluetooth is only on for 2 minutes after it starts, and only when it has no WiFi or a weak signal, so send within that time.
+      </Text>
+      {list.length === 0 && <Text style={{ color: t.textMuted }}>No networks yet.</Text>}
+      {list.map((n) => (
+        <View key={n.ssid} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: t.text, flex: 1 }}>{n.ssid}{n.password ? '' : ' (open)'}</Text>
+          <Button title="Edit" variant="secondary" onPress={() => (setSsid(n.ssid), setPassword(n.password), setAddMsg(''))} />
+          <Button title="Remove" variant="secondary" onPress={() => s.update({ wifiNetworks: list.filter((x) => x.ssid !== n.ssid) })} />
+        </View>
+      ))}
+      <Field label="WiFi name" value={ssid} onChangeText={(v) => (setSsid(v), setAddMsg(''))} autoCapitalize="none" autoCorrect={false} />
+      <Field label="Password" value={password} onChangeText={(v) => (setPassword(v), setAddMsg(''))} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+      <Button title={list.some((n) => n.ssid === ssid.trim()) ? 'Update network' : 'Add network'} variant="secondary" onPress={add} />
+      {!!addMsg && <Text style={{ color: t.danger, fontSize: 12 }}>{addMsg}</Text>}
+      <Button title="Send list to tracker" busy={sending} disabled={!list.length} onPress={send} />
       {result && <Text style={{ color: result.ok ? t.accent : t.danger }}>{result.text}</Text>}
     </Card>
   )

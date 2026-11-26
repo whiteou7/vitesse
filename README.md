@@ -36,9 +36,18 @@ The encoder outputs are open collector, so they are pulled up to 3.3 V by the ES
 4. Calibrate: pull exactly 1 m of cord and check `pos` in the serial monitor. Adjust
    `SPOOL_DIAMETER_MM` (and `ENCODER_PPR` / `ENCODER_DIRECTION`) in `include/config.h`.
 
-To change WiFi without reflashing, press the BOOT button until the OLED shows
-`BLE config`, then send the network from Settings in the app. The tracker saves it only once
-it connects. Config mode turns off by itself after 5 minutes, or when you press the button again.
+WiFi is set from Settings in the app, without reflashing. The app keeps a list of up to 5
+networks and sends the whole list over BLE; the tracker saves it in NVS and joins the strongest
+saved network in range (it rescans and can move to another saved network when the link drops).
+
+BLE turns on by itself only during the first 2 minutes after boot, and only when the tracker has
+no saved WiFi, can't join any, or the signal is weak (below -75 dBm, `WEAK_RSSI_DBM` in
+`include/config.h`). Otherwise it stays off. Pressing the BOOT button opens BLE for 2 minutes at
+any time, and pressing it again closes it. Uploads pause while BLE is on.
+
+The OLED top line shows the network name, signal in dBm and bars (the IP for 10 s after joining).
+Below that: `Searching WiFi`, `Joining <ssid>`, `Wrong password`, `No saved WiFi`,
+`Connecting to server`, `BLE setup` with the time left, or the server's text once it answers.
 
 ## Server
 
