@@ -1,15 +1,23 @@
 // Reads the cord encoder at 100 Hz and streams cord position to the server.
 // The server does all the rep analysis and replies with text for the OLED.
+// WiFi setup: BLE (the app) and a hotspot with a setup page (any phone browser) run together
+// in the same setup window, and whichever saves a working list first closes both.
 #include <Arduino.h>
 #include <vector>
+#include <algorithm>
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <Preferences.h>
 #include <Wire.h>
 #include <Adafruit_SSD1306.h>
-#include <ESP32Encoder.h>
+#include <WebServer.h>
+#include <DNSServer.h>
 #include <NimBLEDevice.h>
+#include <soc/soc_caps.h>
+#if SOC_PCNT_SUPPORTED
+#include <ESP32Encoder.h>
+#endif
 #include "ca_roots.h"
 #include "config.h"
 #include "secrets.h"
@@ -24,7 +32,21 @@ struct Sample {
   float mm;
 };
 
+#if SOC_PCNT_SUPPORTED
 ESP32Encoder encoder;
+int64_t encoderCount() { return encoder.getCount(); }
+#else
+// ESP32-C3 has no pulse counter, so quadrature is decoded in a GPIO interrupt on both pins.
+volatile int32_t isrCount = 0;
+volatile uint8_t lastAB = 0;
+void IRAM_ATTR onEncoderEdge() {
+  static const int8_t step[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
+  uint8_t ab = (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B);
+  isrCount += step[(lastAB << 2) | ab];
+  lastAB = ab;
+}
+int64_t encoderCount() { return isrCount; }
+#endif
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 bool displayOk = false;
 QueueHandle_t samples;
@@ -33,8 +55,13 @@ String serverError;  // set when the server answers with an error code
 bool serverOk = false;
 String pendingBody;
 Preferences prefs;
-bool configMode = false;
-bool bleAutoDone = false;  // BLE opened by itself once already, so it won't again this boot
+bool configMode = false;   // setup is open: BLE and the hotspot are both on
+bool bleAutoDone = false;  // setup opened by itself once already, so it won't again this boot
+WebServer web(80);
+DNSServer dns;
+String apName;     // the setup hotspot, "VBT-Tracker-XXXX"
+String webResult;  // what the setup page reports: "", "joining", or a reply as sent over BLE
+std::vector<String> seenSsids;  // from the last scan, offered on the setup page
 uint32_t configEnd = 0;
 NimBLECharacteristic *bleStatus = nullptr;
 std::string bleCreds;
@@ -49,7 +76,9 @@ struct SavedNetwork {
   String ssid, password;
 };
 SavedNetwork nets[MAX_NETWORKS];
-bool badPassword[MAX_NETWORKS];  // the network refused the password, so others are tried first
+bool badPassword[MAX_NETWORKS];
+std::vector<SavedNetwork> pendingList;  // a list sent from the setup page, applied on the main loop
+bool pendingReady = false;  // the network refused the password, so others are tried first
 int netCount = 0;
 
 enum WifiState { WIFI_NONE, WIFI_SCAN, WIFI_JOIN, WIFI_UP, WIFI_WAIT, WIFI_BAD_PASSWORD };
@@ -62,7 +91,7 @@ volatile uint8_t disconnectReason = 0;
 float rssiAvg = -100;
 
 float positionMm() {
-  return encoder.getCount() * MM_PER_COUNT * ENCODER_DIRECTION;
+  return encoderCount() * MM_PER_COUNT * ENCODER_DIRECTION;
 }
 
 void checkButton(uint32_t now) {
@@ -183,6 +212,11 @@ void wifiTick() {
       int32_t channel = 0;
       uint8_t bssid[6];
       int net = found > 0 ? pickNetwork(found, channel, bssid) : -1;
+      seenSsids.clear();
+      for (int i = 0; i < found && seenSsids.size() < 12; i++) {
+        String name = WiFi.SSID(i);
+        if (name.length() && std::find(seenSsids.begin(), seenSsids.end(), name) == seenSsids.end()) seenSsids.push_back(name);
+      }
       WiFi.scanDelete();
       if (net >= 0) join(net, channel, bssid);
       else join(blindNext++ % netCount, 0, nullptr);  // maybe hidden, a miss fails in a few seconds
@@ -282,8 +316,8 @@ String statusText() {
     int32_t ms = configEnd - millis();
     uint32_t left = ms > 0 ? ms / 1000 : 0;
     char buf[48];
-    snprintf(buf, sizeof buf, "BLE setup\n%lu:%02lu\nOpen the app", left / 60, left % 60);
-    return buf;
+    snprintf(buf, sizeof buf, "Setup %lu:%02lu\n", left / 60, left % 60);
+    return String(buf) + "WiFi " + apName + "\nor use the app";
   }
   switch (wifiState) {
     case WIFI_NONE: return "No saved\nWiFi\nSet up in app";
@@ -344,10 +378,117 @@ class CredsCallbacks : public NimBLECharacteristicCallbacks {
   }
 } credsCallbacks;
 
+bool validNetwork(const String &ssid, const String &password) {
+  return ssid.length() && ssid.length() <= 32 && (password.isEmpty() || (password.length() >= 8 && password.length() <= 63));
+}
+
+String htmlEscape(const String &text) {
+  String out;
+  for (char c : text) {
+    if (c == '&') out += "&amp;";
+    else if (c == '<') out += "&lt;";
+    else if (c == '>') out += "&gt;";
+    else if (c == '"') out += "&quot;";
+    else if (c == '\'') out += "&#39;";
+    else out += c;
+  }
+  return out;
+}
+
+const char PAGE_HEAD[] PROGMEM =
+    "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+    "<title>VBT Tracker WiFi</title><style>body{font-family:system-ui,sans-serif;max-width:440px;margin:auto;"
+    "padding:16px;background:#111;color:#eee}input{width:100%;padding:10px;margin:4px 0 8px;box-sizing:border-box;"
+    "font-size:16px}fieldset{border:1px solid #444;border-radius:8px;margin:0 0 12px}button{padding:14px;width:100%;"
+    "font-size:16px}.muted{color:#aaa}label.r{display:flex;gap:8px;align-items:center}label.r input{width:auto}"
+    "</style></head><body><h2>Tracker WiFi</h2>";
+
+// Setup page: the saved list (passwords never shown) plus empty rows up to MAX_NETWORKS.
+void handleRoot() {
+  String h = FPSTR(PAGE_HEAD);
+  h += "<p class=muted>Save up to " + String(MAX_NETWORKS) +
+       " networks, such as home and the gym. The tracker joins the strongest one in range. "
+       "Saved passwords are not shown: leave a password blank to keep it.</p><form method=post action=/save>"
+       "<datalist id=seen>";
+  for (const String &name : seenSsids) h += "<option value=\"" + htmlEscape(name) + "\">";
+  h += "</datalist>";
+  for (int i = 0; i < MAX_NETWORKS; i++) {
+    String n = String(i);
+    if (i < netCount) {
+      String ssid = htmlEscape(nets[i].ssid);
+      h += "<fieldset><legend>" + ssid + "</legend><input type=hidden name=s" + n + " value=\"" + ssid +
+           "\"><input type=hidden name=k" + n + " value=1><input type=password name=p" + n +
+           " placeholder='Password unchanged' autocomplete=off><label class=r><input type=checkbox name=r" + n +
+           " value=1>Remove</label></fieldset>";
+    } else {
+      h += "<fieldset><legend>Add network</legend><input name=s" + n +
+           " list=seen placeholder='WiFi name' autocapitalize=none autocorrect=off><input type=password name=p" + n +
+           " placeholder='Password, blank for an open network' autocomplete=off></fieldset>";
+    }
+  }
+  h += "<button>Save and connect</button></form></body></html>";
+  web.send(200, "text/html", h);
+}
+
+void sendMessagePage(const String &text, bool poll) {
+  String h = FPSTR(PAGE_HEAD);
+  h += "<p id=m>" + htmlEscape(text) + "</p>";
+  if (poll) {
+    h += "<p class=muted>If your phone leaves this hotspot, the tracker has joined your WiFi: check its screen.</p>"
+         "<script>setInterval(()=>fetch('/status').then(r=>r.text()).then(t=>{document.getElementById('m').textContent=t})"
+         ".catch(()=>{}),1000)</script>";
+  }
+  h += "<p><a href=/ style=color:#8cf>Back to the list</a></p></body></html>";
+  web.send(200, "text/html", h);
+}
+
+void handleSave() {
+  std::vector<SavedNetwork> list;
+  for (int i = 0; i < MAX_NETWORKS; i++) {
+    String n = String(i), ssid = web.arg("s" + n), password = web.arg("p" + n);
+    if (ssid.isEmpty() || web.hasArg("r" + n)) continue;
+    bool dup = false;
+    for (auto &x : list) dup |= x.ssid == ssid;
+    if (dup) continue;
+    if (web.hasArg("k" + n) && password.isEmpty()) {  // a saved network keeps its password
+      for (int j = 0; j < netCount; j++)
+        if (nets[j].ssid == ssid) password = nets[j].password;
+    }
+    if (!validNetwork(ssid, password))
+      return sendMessagePage("\"" + ssid + "\": the name must be 1 to 32 characters and the password 8 to 63, or blank for an open network.", false);
+    list.push_back({ssid, password});
+  }
+  if (list.empty()) return sendMessagePage("Keep at least one network.", false);
+  pendingList = list;
+  pendingReady = true;
+  webResult = "joining";
+  sendMessagePage("Saved. Joining the strongest network...", true);
+}
+
+String describeResult(const String &r) {
+  if (r == "joining") return "Saved. Joining the strongest network...";
+  if (r.startsWith("ok:")) return "Joined " + r.substring(3) + ". Setup is closing, you can leave this page.";
+  if (r.startsWith("wrongpw:")) return "Saved, but " + r.substring(8) + " refused the password. Go back and fix it.";
+  if (r == "saved") return "Saved. None of these networks is in range right now, the tracker joins one when it is.";
+  return r;
+}
+
+// Sends every unknown address to the setup page, so phones open it as a captive portal.
+void handleCaptive() {
+  web.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/");
+  web.send(302, "text/plain", "");
+}
+
+void setupPoll() {
+  if (!configMode) return;
+  dns.processNextRequest();
+  web.handleClient();
+}
+
 // manual: opened with the button, so it gets CONFIG_TIMEOUT_MS. Otherwise it closes when
-// the BLE window after boot ends.
+// the setup window after boot ends.
 void startConfig(bool manual) {
-  tls.stop();  // BLE needs the memory TLS holds, uploads pause until config ends
+  tls.stop();  // BLE needs the memory TLS holds, uploads pause until setup ends
   NimBLEDevice::init("VBT Tracker");
   NimBLEDevice::setMTU(517);  // the whole network list fits in one write
   NimBLEDevice::setSecurityAuth(false, false, true);  // encrypted link, so the password can't be sniffed
@@ -355,30 +496,47 @@ void startConfig(bool manual) {
   service->createCharacteristic(BLE_CREDS_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC, 512)
       ->setCallbacks(&credsCallbacks);
   bleStatus = service->createCharacteristic(BLE_STATUS_UUID, NIMBLE_PROPERTY::NOTIFY);
-  service->start();
   NimBLEDevice::getAdvertising()->addServiceUUID(BLE_SERVICE_UUID);
   NimBLEDevice::getAdvertising()->start();
+
+  // Open hotspot: what it lets anyone in range do is the same as BLE, and saved passwords are never shown.
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(apName.c_str());
+  dns.start(53, "*", WiFi.softAPIP());
+  web.on("/", HTTP_GET, handleRoot);
+  web.on("/save", HTTP_POST, handleSave);
+  web.on("/status", HTTP_GET, [] { web.send(200, "text/plain", describeResult(webResult)); });
+  web.onNotFound(handleCaptive);
+  web.begin();
+  webResult = "";
+
   configMode = true;
   configEnd = manual ? millis() + CONFIG_TIMEOUT_MS : BLE_WINDOW_MS;
   drawDisplay();
-  Serial.printf("BLE config on (%s)\n", manual ? "button" : "no or weak WiFi");
+  Serial.printf("setup on, BLE and hotspot %s (%s)\n", apName.c_str(), manual ? "button" : "no or weak WiFi");
 }
 
 void stopConfig() {
+  web.stop();
+  dns.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
   NimBLEDevice::deinit(true);
   bleStatus = nullptr;
   bleCredsReady = false;
+  pendingReady = false;
   configMode = false;
   bleAutoDone = true;
-  Serial.println("BLE config off");
+  Serial.println("setup off");
 }
 
 void notifyStatus(const String &text) {
+  if (!bleStatus) return;
   bleStatus->setValue(text.c_str());
   bleStatus->notify();
 }
 
-// BLE opens by itself only in the first 2 minutes after boot, and only when there is no
+// Setup opens by itself only in the first 2 minutes after boot, and only when there is no
 // WiFi to join or the joined one is weak.
 bool bleWanted() {
   uint32_t now = millis();
@@ -389,10 +547,42 @@ bool bleWanted() {
   return wifiState == WIFI_WAIT || wifiState == WIFI_BAD_PASSWORD;
 }
 
-// bleCreds is the full network list: "ssid\0password\0ssid\0password...", up to MAX_NETWORKS.
-// The list replaces the saved one, then the tracker joins the strongest and reports:
+// Saves a new list (from BLE or the setup page) and joins the strongest. Replies, to both:
 // "ok:<ssid>" joined, "wrongpw:<ssid>" that network refused the password,
-// "saved" none in range right now, "bad" the list was malformed.
+// "saved" none in range right now. On "ok" setup closes, so BLE and the hotspot go off.
+void applyList(const std::vector<SavedNetwork> &list) {
+  netCount = list.size();
+  for (int i = 0; i < netCount; i++) nets[i] = list[i];
+  for (int i = 0; i < MAX_NETWORKS; i++) badPassword[i] = false;
+  saveNetworks();
+  Serial.printf("saved %d networks\n", netCount);
+
+  // Try them now, keeping the screen, the BLE link and the setup page alive while it runs.
+  startScan();
+  uint32_t start = millis();
+  while (millis() - start < WIFI_JOIN_MS + 10000) {
+    wifiTick();
+    if (wifiState == WIFI_UP || wifiState == WIFI_WAIT || wifiState == WIFI_BAD_PASSWORD) break;
+    setupPoll();
+    drawDisplay();
+    delay(20);
+  }
+  String reply = wifiState == WIFI_UP             ? "ok:" + nets[joining].ssid
+                 : wifiState == WIFI_BAD_PASSWORD ? "wrongpw:" + nets[joining].ssid
+                                                  : String("saved");
+  notifyStatus(reply);
+  webResult = reply;
+  if (wifiState == WIFI_UP) {
+    for (int i = 0; i < 150; i++) {  // 3 s: the notification goes out and the page can read the result
+      setupPoll();
+      delay(20);
+    }
+    stopConfig();
+  }
+}
+
+// bleCreds is the full network list: "ssid\0password\0ssid\0password...", up to MAX_NETWORKS.
+// The list replaces the saved one. "bad" means it was malformed.
 void applyCreds() {
   std::vector<std::string> fields;
   size_t from = 0;
@@ -402,38 +592,15 @@ void applyCreds() {
     if (sep == std::string::npos) break;
     from = sep + 1;
   }
+  bleCredsReady = false;
+  std::vector<SavedNetwork> list;
   bool valid = fields.size() % 2 == 0 && fields.size() / 2 >= 1 && fields.size() / 2 <= MAX_NETWORKS;
   for (size_t i = 0; valid && i < fields.size(); i += 2) {
-    const std::string &ssid = fields[i], &password = fields[i + 1];
-    valid = !ssid.empty() && ssid.size() <= 32 && (password.empty() || (password.size() >= 8 && password.size() <= 63));
+    list.push_back({fields[i].c_str(), fields[i + 1].c_str()});
+    valid = validNetwork(list.back().ssid, list.back().password) && list.back().ssid.length() == fields[i].size();
   }
-  bleCredsReady = false;
   if (!valid) return notifyStatus("bad");
-
-  netCount = fields.size() / 2;
-  for (int i = 0; i < netCount; i++) nets[i] = {fields[2 * i].c_str(), fields[2 * i + 1].c_str()};
-  for (int i = 0; i < MAX_NETWORKS; i++) badPassword[i] = false;
-  saveNetworks();
-  Serial.printf("saved %d networks\n", netCount);
-
-  // Try them now, keeping the screen and the BLE link alive while it runs.
-  startScan();
-  uint32_t start = millis();
-  while (millis() - start < WIFI_JOIN_MS + 10000) {
-    wifiTick();
-    if (wifiState == WIFI_UP || wifiState == WIFI_WAIT || wifiState == WIFI_BAD_PASSWORD) break;
-    drawDisplay();
-    delay(20);
-  }
-  if (wifiState == WIFI_UP) {
-    notifyStatus("ok:" + nets[joining].ssid);
-    delay(500);  // let the notification go out
-    stopConfig();
-  } else if (wifiState == WIFI_BAD_PASSWORD) {
-    notifyStatus("wrongpw:" + nets[joining].ssid);
-  } else {
-    notifyStatus("saved");
-  }
+  applyList(list);
 }
 
 void setup() {
@@ -446,9 +613,17 @@ void setup() {
 
   // E38S6G5 outputs are NPN open collector, so they need pull-ups (add external
   // 4.7k to 3V3 if the weak internal ones miss counts at speed).
+#if SOC_PCNT_SUPPORTED
   ESP32Encoder::useInternalWeakPullResistors = puType::up;
   encoder.attachFullQuad(PIN_ENC_A, PIN_ENC_B);
   encoder.clearCount();
+#else
+  pinMode(PIN_ENC_A, INPUT_PULLUP);
+  pinMode(PIN_ENC_B, INPUT_PULLUP);
+  lastAB = (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B);
+  attachInterrupt(PIN_ENC_A, onEncoderEdge, CHANGE);
+  attachInterrupt(PIN_ENC_B, onEncoderEdge, CHANGE);
+#endif
 
   Wire.begin(PIN_SDA, PIN_SCL);
   displayOk = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS);
@@ -460,6 +635,11 @@ void setup() {
   WiFi.setAutoReconnect(false);  // wifiTick() rescans instead, so it can move to a stronger saved network
   WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) { disconnectReason = info.wifi_sta_disconnected.reason; },
                ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  uint8_t mac[6];
+  WiFi.macAddress(mac);
+  char name[20];
+  snprintf(name, sizeof name, "VBT-Tracker-%02X%02X", mac[4], mac[5]);
+  apName = name;
   prefs.begin("wifi");
   loadNetworks();
   startScan();
@@ -477,9 +657,15 @@ void loop() {
     if (configMode) stopConfig();
     else startConfig(true);
   }
-  wifiTick();
+  // Scanning moves the radio off the hotspot's channel, so it waits while a phone is on the setup page.
+  if (!configMode || WiFi.softAPgetStationNum() == 0) wifiTick();
   if (!configMode && bleWanted()) startConfig(false);
+  setupPoll();
   if (configMode && bleCredsReady) applyCreds();
+  else if (configMode && pendingReady) {
+    pendingReady = false;
+    applyList(pendingList);
+  }
   else if (configMode && (int32_t)(millis() - configEnd) >= 0) stopConfig();  // millis(), not now: configEnd can be later
 
   if (now - lastSend >= SEND_INTERVAL_MS) {

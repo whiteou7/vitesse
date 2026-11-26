@@ -40,14 +40,22 @@ WiFi is set from Settings in the app, without reflashing. The app keeps a list o
 networks and sends the whole list over BLE; the tracker saves it in NVS and joins the strongest
 saved network in range (it rescans and can move to another saved network when the link drops).
 
-BLE turns on by itself only during the first 2 minutes after boot, and only when the tracker has
-no saved WiFi, can't join any, or the signal is weak (below -75 dBm, `WEAK_RSSI_DBM` in
-`include/config.h`). Otherwise it stays off. Pressing the BOOT button opens BLE for 2 minutes at
-any time, and pressing it again closes it. Uploads pause while BLE is on.
+Setup (BLE for the app, plus an open hotspot `VBT-Tracker-XXXX` with a setup page for phones
+without the app, such as iPhones) turns on by itself only during the first 2 minutes after boot,
+and only when the tracker has no saved WiFi, can't join any, or the signal is weak (below -75 dBm,
+`WEAK_RSSI_DBM` in `include/config.h`). Otherwise it stays off. Pressing the BOOT button opens setup
+for 2 minutes at any time, and pressing it again closes it. Uploads pause while setup is on.
+
+Joining the hotspot opens the setup page as a captive portal (or browse to `http://192.168.4.1`).
+It edits the same saved list as the app; saved passwords are never shown, a blank one is kept.
+Whichever of BLE or the page saves a list that joins first closes both.
+
+ESP32-C3 boards: `pio run -e esp32c3 -t upload`. The C3 has no pulse counter, so the encoder is
+decoded in a GPIO interrupt; pins are under `VBT_C3` in `include/config.h`.
 
 The OLED top line shows the network name, signal in dBm and bars (the IP for 10 s after joining).
 Below that: `Searching WiFi`, `Joining <ssid>`, `Wrong password`, `No saved WiFi`,
-`Connecting to server`, `BLE setup` with the time left, or the server's text once it answers.
+`Connecting to server`, `Setup` with the time left and hotspot name, or the server's text once it answers.
 
 ## Server
 

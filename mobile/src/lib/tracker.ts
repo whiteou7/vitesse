@@ -22,7 +22,7 @@ async function askPermissions() {
 const findTracker = () => new Promise<Device>((resolve, reject) => {
   const timer = setTimeout(() => {
     manager.stopDeviceScan()
-    reject(new Error('Tracker not found. Its Bluetooth is only on for 2 minutes after it starts, and only without WiFi or with a weak signal. Restart it, or press its button until the screen says BLE setup, then try again.'))
+    reject(new Error('Tracker not found. Its Bluetooth is only on for 2 minutes after it starts, and only without WiFi or with a weak signal. Restart it, or press its button until the screen says Setup, then try again.'))
   }, SCAN_MS)
   manager.startDeviceScan([SERVICE], null, (error, device) => {
     if (!error && !device) return

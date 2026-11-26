@@ -10,6 +10,14 @@
 #define PIN_VBAT_ADC 1       // battery voltage / 2 (board v2: R16/R17 divider on IO1)
 #define PIN_CHRG 41          // TP4056 CHRG, low while charging
 #define PIN_STDBY 2          // TP4056 STDBY, low when charged; both high without USB
+#elif defined(VBT_C3)
+// ESP32-C3 SuperMini / DevKitM. No pulse counter on the C3, so the encoder is decoded in an interrupt.
+// Pins avoid the C3 strapping pins (2, 8, 9) and USB (18, 19).
+#define PIN_ENC_A 3
+#define PIN_ENC_B 4
+#define PIN_SDA 5
+#define PIN_SCL 6
+#define PIN_CONFIG_BUTTON 9  // onboard BOOT button, active low
 #elif defined(VBT_CARRIER)
 // DevKit V1 on the bare carrier board (hardware/pcb_carrier). OLED moved to D18/D19 so its
 // pins (GND VCC SCK SDA) sit straight below the DevKit; encoder stays on D13/D14.
@@ -28,11 +36,12 @@
 #endif
 
 #define CONFIG_HOLD_MS 50         // button debounce: a press enters or leaves BLE config
-#define CONFIG_TIMEOUT_MS 120000  // BLE opened with the button turns itself off after 2 minutes
+#define CONFIG_TIMEOUT_MS 120000  // setup opened with the button turns itself off after 2 minutes
 
-// BLE setup opens by itself only during the first 2 minutes after boot, and only when the
-// tracker has no saved WiFi, can't join any of them, or the signal is weak. Otherwise it stays
-// off, so it never costs memory or uploads during a session.
+// Setup (BLE for the app plus the "VBT-Tracker-XXXX" hotspot with a setup page) opens by itself
+// only during the first 2 minutes after boot, and only when the tracker has no saved WiFi, can't
+// join any of them, or the signal is weak. Otherwise it stays off, so it never costs memory or
+// uploads during a session. Whichever of BLE or the page saves a working list first closes both.
 #define BLE_WINDOW_MS 120000
 // Below -75 dBm the link is weak: uploads start to stall and drop. That is also 1 bar on the screen.
 #define WEAK_RSSI_DBM -75
