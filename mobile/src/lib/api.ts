@@ -9,7 +9,7 @@ export type Status = {
   recording: boolean
   now?: number // server clock, s
 }
-export type SetFields = { exercise?: string; load_kg?: number | null; rpe?: number | null; notes?: string; offset?: number; excluded?: number[]; learn?: boolean }
+export type SetFields = { exercise?: string; load_kg?: number | null; rpe?: number | null; notes?: string; offset?: number; excluded?: number[]; learn?: boolean; rotate?: number }
 // A set as the server stores it, minus samples.
 export type SetSummary = SetFields & {
   id: string
@@ -52,7 +52,7 @@ export async function getStatus() {
   if (typeof st.now === 'number' && t1 - t0 < 2000) skew = st.now - (t0 + t1) / 2000
   return st
 }
-export const startSet = (body: { exercise?: string; load_kg?: number | null; offset?: number; learn?: boolean } = {}) =>
+export const startSet = (body: { exercise?: string; load_kg?: number | null; offset?: number; learn?: boolean; rotate?: number } = {}) =>
   send<{ id: string; start: number }>('POST', '/sessions/start', body)
 export const stopSet = (id: string) => send<{ id: string; reps: Rep[] }>('POST', `/sessions/${id}/stop`)
 export const listSets = () => api<SetSummary[]>('/sessions')

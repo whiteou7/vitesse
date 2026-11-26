@@ -175,10 +175,9 @@ export default function SetScreen() {
       setLocal(pendingUri(id) ?? null)
       setNote(why)
       const off = start == null ? null : Math.round((set.start - start) * 10) / 10 // the video's timestamp lines it up; nudge to fine-tune
-      if (off != null && Math.abs(off) <= 600) {
-        setOffset(off)
-        await save({ offset: off })
-      }
+      const lined = off != null && Math.abs(off) <= 600
+      if (lined) setOffset(off)
+      await save({ rotate: 0, ...(lined ? { offset: off } : {}) }) // a camera app's video is already the right way up
       uploadPending(id, () => {})
     })()
   const aspect = set.video_size && !local ? set.video_size[0] / set.video_size[1] : 9 / 16 // portrait until the server has measured it

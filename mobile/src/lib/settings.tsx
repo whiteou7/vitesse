@@ -18,7 +18,9 @@ export type Settings = {
   videoBitrate: number // in-app recording bitrate, Mbps
   saveToGallery: boolean // keep a copy of each in-app recording in the phone's gallery
   wifiNetworks: WifiNetwork[] // the list last sent to the tracker, so it can be edited and sent again
+  hold: Hold // how the phone is held when filming in the app; the screen stays upright and the server turns the video
 }
+export type Hold = 'portrait' | 'left' | 'right' // landscape: the phone's top to the left or right
 export type VideoQuality = '720p' | '1080p' | '2160p'
 export const VIDEO_QUALITIES: { value: VideoQuality; label: string }[] = [
   { value: '720p', label: '720p' },
@@ -40,6 +42,7 @@ const DEFAULTS: Settings = {
   videoBitrate: 4,
   saveToGallery: true,
   wifiNetworks: [],
+  hold: 'portrait',
 }
 const KEY = 'settings'
 

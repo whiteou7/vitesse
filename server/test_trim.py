@@ -75,4 +75,20 @@ s2 = {"id": "20260101-130000", "start": 0, "stop": 40}
 real_finish(s2)
 ts = [p[0] for p in s2["samples"]]
 assert abs(ts[0] - 5.0) < 1e-9 and abs(ts[-1] - 26.0) < 1e-9 and len(s2["samples_full"]) == 400, (ts[0], ts[-1])
+# a set filmed in landscape while the app stayed upright: the player turns it, the frames are copied as they are
+s3 = {"id": "20260101-140000", "start": 0, "stop": 40, "offset": 1.5, "samples": samples, "reps": [rep], "rotate": 90}
+server.save_session(s3)
+d3 = server.DATA / s3["id"]
+for o, b in ((0, src[:half]), (half, src[half:])):
+    assert client.put(f"/api/sessions/{s3['id']}/video/upload?offset={o}&total={len(src)}&ext=.mp4", data=b, content_type="application/octet-stream").status_code == 200
+got = client.get(f"/api/sessions/{s3['id']}").get_json()
+assert got["video_size"] == [240, 320], got  # shown portrait-turned: 320x240 frames turned 90
+assert server.rotation(d3 / got["video_full"]) == 90 and server.rotation(d3 / got["video"]) == 90  # the cut keeps the turn
+d = d3
+assert hashes(got["video_full"]) == orig  # same frames as uploaded, only the rotation changed
+# a phone video already marked as turned (the old clockwise tag) turns on from there
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation:v:0", "-90", "-i", str(d3 / got["video_full"]),
+                "-c", "copy", str(d3 / "tagged.mp4")], check=True)
+assert server.rotation(d3 / "tagged.mp4") == -90
+assert server.rotation(d3 / server.rotate_video(d3, "tagged.mp4", 90)) == 0
 print("ok")

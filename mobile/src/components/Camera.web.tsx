@@ -94,6 +94,7 @@ export const Camera = forwardRef<CameraHandle, CameraProps>(function Camera({ st
       const r = rec.current?.recorder
       if (r && r.state !== 'inactive') r.stop()
     },
+    landscape: () => (video.current?.videoWidth ?? 0) > (video.current?.videoHeight ?? 0),
   }))
 
   if (fail) return unavailable(fail)

@@ -7,6 +7,7 @@ import type { VideoQuality } from '../lib/settings'
 export type CameraHandle = {
   record: () => Promise<string | undefined> // resolves with the video's uri once stop() is called (or the 180 s limit hits)
   stop: () => void
+  landscape: () => boolean // the frames already come out landscape (a browser that turned with the phone)
 }
 export type CameraProps = {
   style?: StyleProp<ViewStyle>
@@ -32,6 +33,7 @@ export const Camera = forwardRef<CameraHandle, CameraProps>(function Camera({ st
   useImperativeHandle(ref, () => ({
     record: () => cam.current!.recordAsync({ maxDuration: 180 }).then((r) => r?.uri),
     stop: () => cam.current?.stopRecording(),
+    landscape: () => false, // the app stays upright, so the camera films upright
   }))
   if (!perm?.granted) return unavailable('denied')
   if (failed) return unavailable('failed')

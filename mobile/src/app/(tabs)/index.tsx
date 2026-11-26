@@ -1,25 +1,23 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { useFocusEffect, useRouter } from 'expo-router'
-import * as ScreenOrientation from 'expo-screen-orientation'
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getStatus, startSet, stopSet } from '../../lib/api'
-import { toKg, useSettings } from '../../lib/settings'
+import { toKg, useSettings, type Hold } from '../../lib/settings'
 import { fullReps } from '../../lib/metrics'
 import { theme as t } from '../../lib/theme'
 import { addPending, pendingUri, uploadPending } from '../../lib/uploads'
 import { autoSave, prepareGallery, saveToGallery } from '../../lib/gallery'
-import { lockOrientation } from '../../lib/orientation'
 import { Camera, type CameraHandle } from '../../components/Camera'
 import { Button, Chip, ErrorCard, Field, fmt, InfoButton } from '../../components/ui'
 import { LiftPicker } from '../../components/LiftPicker'
+import { CameraIcon, PhoneIcon } from '../../components/icons'
 
-const { Orientation: O, OrientationLock: L } = ScreenOrientation
-// The exact lock for the way the phone is held now, so the picture can't flip mid-set.
-const web = Platform.OS === 'web' // a browser can't lock the screen's rotation: the phone's own rotation picks the shape
-const exactLock = (o: ScreenOrientation.Orientation) =>
-  o === O.LANDSCAPE_LEFT ? L.LANDSCAPE_LEFT : o === O.LANDSCAPE_RIGHT ? L.LANDSCAPE_RIGHT : L.PORTRAIT_UP
+// The way to hold the phone next, and how far the server turns the video (degrees counterclockwise) for each.
+const NEXT_HOLD: Record<Hold, Hold> = { portrait: 'left', left: 'right', right: 'portrait' }
+const TURN: Record<Hold, number> = { portrait: 0, left: 90, right: 270 }
+const HOLD_NAME: Record<Hold, string> = { portrait: 'Portrait', left: 'Landscape, top to the left', right: 'Landscape, top to the right' }
 
 export default function Record() {
   const settings = useSettings()
@@ -27,8 +25,6 @@ export default function Record() {
   const insets = useSafeAreaInsets()
   const cam = useRef<CameraHandle>(null)
   const [withSound, setWithSound] = useState(false)
-  const [landscape, setLandscape] = useState(false)
-  const [camKey, setCamKey] = useState(0) // remounting the camera picks up the new screen rotation for the video
   const [camReady, setCamReady] = useState(false)
   const [lift, setLift] = useState('Squat')
   const [variation, setVariation] = useState('') // '' records the main lift itself
@@ -50,27 +46,6 @@ export default function Record() {
 
   useFocusEffect(useCallback(() => (setFocused(true), () => (setFocused(false), setCamReady(false))), []))
 
-  // Landscape is allowed on this screen only, and never changes while a set is recording.
-  useFocusEffect(
-    useCallback(() => {
-      if (!recordingRef.current) lockOrientation(landscape ? L.LANDSCAPE : L.PORTRAIT_UP).catch(() => {})
-      return () => {
-        if (!recordingRef.current) lockOrientation(L.PORTRAIT_UP).catch(() => {})
-      }
-    }, [landscape]),
-  )
-  useEffect(() => {
-    if (web) return
-    const sub = ScreenOrientation.addOrientationChangeListener(() => {
-      if (recordingRef.current) return
-      setCamReady(false)
-      setCamKey((k) => k + 1)
-    })
-    return () => ScreenOrientation.removeOrientationChangeListener(sub)
-  }, [])
-  useEffect(() => {
-    if (recording) ScreenOrientation.getOrientationAsync().then((o) => lockOrientation(exactLock(o))).catch(() => {})
-  }, [recording])
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => setFg(s === 'active'))
     return () => sub.remove()
@@ -133,9 +108,12 @@ export default function Record() {
             () => (setNotice('Recording failed mid-set. The data is kept, without video.'), undefined),
           )
         : Promise.resolve(undefined)
+      // The screen stays upright, so a landscape set is filmed sideways and the server turns the video. A browser that
+      // turned with the phone already films landscape.
+      const rotate = camOk && !cam.current!.landscape() ? TURN[settings.hold] : 0
       let id: string
       try {
-        id = (await startSet({ exercise: variation || lift, learn, load_kg: load ? toKg(settings, parseFloat(load)) : null, offset: settings.offset })).id
+        id = (await startSet({ exercise: variation || lift, learn, load_kg: load ? toKg(settings, parseFloat(load)) : null, offset: settings.offset, rotate })).id
       } catch (e) {
         cam.current?.stop()
         throw e
@@ -169,7 +147,6 @@ export default function Record() {
       await stopSet(r.id)
       setRecording(false)
       recordingRef.current = false
-      lockOrientation(L.PORTRAIT_UP).catch(() => {}) // the set page is portrait
       router.push(`/set/${r.id}`)
       saved.finally(() => uploadPending(r.id))
     } catch (e) {
@@ -187,7 +164,6 @@ export default function Record() {
         <Text style={s.placeholder}>Camera off</Text>
       ) : !focused && !recording ? null : (
         <Camera
-          key={camKey}
           ref={cam}
           style={StyleSheet.absoluteFill}
           quality={settings.videoQuality}
@@ -201,33 +177,35 @@ export default function Record() {
       )}
       <ScrollView style={StyleSheet.absoluteFill} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.overlay, { paddingTop: insets.top + 12, paddingBottom: 16 + kb, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }]}>
         {/* Status and camera mode at the top, the rest at the bottom, so the camera view stays clear. */}
-        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 'auto' }]}>
-          <View style={[s.row, s.panel, { paddingVertical: 8 }]}>
+        <View style={[s.row, { flexWrap: 'nowrap', justifyContent: 'space-between', marginBottom: 'auto' }]}>
+          <View style={[s.row, s.panel, { flexWrap: 'nowrap', flexShrink: 1, minHeight: 48, paddingVertical: 8 }]}>
             <View style={[s.dot, { backgroundColor: status?.device_online ? t.accent : t.danger }]} />
-            <Text style={s.text}>
+            <Text style={[s.text, { flexShrink: 1 }]} numberOfLines={1}>
               {status?.device_online ? 'Tracker ready' : status ? 'Tracker not connected' : 'No connection'}
               {recording ? ' · recording' : ''}
             </Text>
           </View>
-          <View style={s.row}>
-            {!recording && settings.camera && !web && (
+          <View style={[s.row, { flexWrap: 'nowrap' }]}>
+            {!recording && settings.camera && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={landscape ? 'Switch to portrait' : 'Switch to landscape'}
-                onPress={() => setLandscape(!landscape)}
-                style={[s.panel, s.toggle]}
+                accessibilityLabel={`Video: ${HOLD_NAME[settings.hold]}`}
+                accessibilityHint="Changes how you hold the phone to film"
+                onPress={() => settings.update({ hold: NEXT_HOLD[settings.hold] })}
+                style={[s.panel, s.icon]}
               >
-                <Text style={s.text}>⟳ {landscape ? 'Portrait' : 'Landscape'}</Text>
+                <PhoneIcon hold={settings.hold} />
               </Pressable>
             )}
             {!recording && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityHint="Turns the app's camera on or off. Off: film with your phone's camera app"
+                accessibilityLabel={settings.camera ? 'Camera on' : 'Camera off'}
+                accessibilityHint="Turns the app's camera on or off"
                 onPress={() => settings.update({ camera: !settings.camera })}
-                style={[s.panel, s.toggle]}
+                style={[s.panel, s.icon]}
               >
-                <Text style={s.text}>{settings.camera ? 'Camera on' : 'Camera off'}</Text>
+                <CameraIcon off={!settings.camera} />
               </Pressable>
             )}
             <InfoButton topic="record" />
@@ -278,6 +256,6 @@ const s = StyleSheet.create({
   text: { color: t.text, fontSize: 14 },
   big: { fontFamily: t.mono, fontSize: 72, fontWeight: '700' },
   panel: { backgroundColor: 'rgba(13,14,17,0.8)', borderColor: t.border, borderWidth: 1, borderRadius: t.radius, padding: 12 },
-  toggle: { minHeight: 48, justifyContent: 'center', paddingVertical: 8 },
+  icon: { width: 48, height: 48, padding: 0, alignItems: 'center', justifyContent: 'center' },
 })
 
