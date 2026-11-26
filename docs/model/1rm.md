@@ -5,7 +5,7 @@ formula with a velocity formula. Each lift has its own constants, and two of the
 to the lifter without a 1RM test.
 
 Code: `RM_CURVES`, `repsRM`, `velRM`, `setRir`, `rmFit`, `setRM`, `estimateRMs` in
-[mobile/src/lib/metrics.ts](../../mobile/src/lib/metrics.ts). Shown on the set screen
+[client/src/lib/metrics.ts](../../client/src/lib/metrics.ts). Shown on the set screen
 ("1RM est"), in History ("e1RM"), and in Trends ("Estimated 1RM per day"). Reps in
 reserve come from the [RPE model](rpe.md).
 

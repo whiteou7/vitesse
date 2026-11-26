@@ -10,5 +10,5 @@ services:
       TZ: Asia/Ho_Chi_Minh  # set ids are local time
     volumes:
       - ./server/data:/data      # vbt.db and the session videos; kept across rebuilds
-      - ./mobile:/mobile:ro      # the web app in mobile/dist; a new `npm run build:web` shows without a restart
+      - ./client:/client:ro      # the web app in client/dist; a new `npm run build:web` shows without a restart
     restart: unless-stopped

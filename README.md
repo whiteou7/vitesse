@@ -8,7 +8,7 @@ native app; iPhone (or any browser) uses the same app as a web app served by the
 ```
 firmware/   ESP32 (PlatformIO): encoder -> WiFi -> server, OLED status
 server/     Flask: receives samples, finds reps, renders video (needs ffmpeg on PATH)
-mobile/     React Native (Expo) app: Android build, and the web build the server serves
+client/     React Native (Expo) app: Android build, and the web build the server serves
 ```
 
 ## Wiring
@@ -85,13 +85,13 @@ flashes the firmware (`esp32`, `esp32_carrier`, `vbt_pcb`, `esp32c3`; default `e
 
 ## Web app (iPhone)
 
-The same Expo app in `mobile/`, built for the browser. The server serves it at its own
+The same Expo app in `client/`, built for the browser. The server serves it at its own
 address (`https://vbt.whiteou7.id.vn`), so iPhone users need no App Store build.
 
 ```
-cd mobile
+cd client
 npm install
-npm run build:web     # writes mobile/dist, which server/app.py serves at /
+npm run build:web     # writes client/dist, which server/app.py serves at /
 ```
 
 No server restart is needed after a build; reload the page. On the iPhone, open the
@@ -107,11 +107,11 @@ What differs from the Android app:
 - Saving to Photos goes through the share sheet (Save Video).
 - No Bluetooth in browsers: set the tracker's WiFi from its setup hotspot (VBT-Tracker-XXXX).
 
-`npm run web` in `mobile/` runs a dev server on http://localhost:8081 (set the server URL in Settings).
+`npm run web` in `client/` runs a dev server on http://localhost:8081 (set the server URL in Settings).
 
 ## Mobile
 
-Android app (Expo, React Native) in `mobile/`. It talks to the same server, set the
+Android app (Expo, React Native) in `client/`. It talks to the same server, set the
 server URL in its Settings.
 
 Needs Node, JDK 17+ and the Android SDK. `just install` finds the SDK at `E:\Android\Sdk`
@@ -119,7 +119,7 @@ on Windows (`~/Android/Sdk` elsewhere) unless `ANDROID_HOME` is set; for the man
 below, set `ANDROID_HOME` yourself.
 
 ```
-cd mobile
+cd client
 npm install
 npx expo prebuild --platform android
 cd android
@@ -129,6 +129,6 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 The first build takes about 10 minutes and puts native build files in `vbt-cxx` at the
 drive root, because ninja fails on Windows paths over 260 characters (see
-`mobile/plugins/short-cxx.js`). The APK has the debug signature, which is fine for sideloading.
+`client/plugins/short-cxx.js`). The APK has the debug signature, which is fine for sideloading.
 
-`npm test` in `mobile/` runs the metrics tests.
+`npm test` in `client/` runs the metrics tests.

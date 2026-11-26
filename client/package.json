@@ -1,5 +1,5 @@
 {
-  "name": "vbt-mobile",
+  "name": "vbt-client",
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {

@@ -19,7 +19,7 @@ import store
 from render import NO_WINDOW, render
 
 DATA = Path(os.environ.get("VBT_DATA", Path(__file__).parent / "data"))  # vbt.db and a folder of videos per session
-WEB = Path(os.environ.get("VBT_WEB", Path(__file__).parent.parent / "mobile" / "dist"))  # the app's web build (cd mobile && npm run build:web), served at /
+WEB = Path(os.environ.get("VBT_WEB", Path(__file__).parent.parent / "client" / "dist"))  # the app's web build (cd client && npm run build:web), served at /
 STOP_WAIT = 3  # s, how long Stop waits for samples still on their way from the ESP32
 LIVE_SETTLE = 0.3  # s, the bar must stay below a rep's top this long before /api/status reports the rep
 CHUNK_MAX = 95_000_000  # bytes per upload request, Cloudflare refuses request bodies over 100 MB
@@ -209,7 +209,7 @@ def finish(s):
 
 def web_app():
     if not (WEB / "index.html").exists():
-        return "The web app is not built yet. Run: cd mobile && npm install && npm run build:web", 404
+        return "The web app is not built yet. Run: cd client && npm install && npm run build:web", 404
     res = app.send_static_file("index.html")
     res.headers["Cache-Control"] = "no-cache"  # a new build shows on the next load; the bundles it names are hashed
     return res

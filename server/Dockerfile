@@ -10,7 +10,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
 
-# /data: vbt.db and the video folders (a volume). /mobile/dist: the web app build (mounted read-only).
-ENV VBT_DATA=/data VBT_WEB=/mobile/dist PYTHONUNBUFFERED=1
+# /data: vbt.db and the video folders (a volume). /client/dist: the web app build (mounted read-only).
+ENV VBT_DATA=/data VBT_WEB=/client/dist PYTHONUNBUFFERED=1
 EXPOSE 5002
 CMD ["python", "app.py"]

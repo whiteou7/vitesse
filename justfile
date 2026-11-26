@@ -21,19 +21,19 @@ logs:
 
 # Build the Android app and install it on the phone connected over USB (USB debugging on)
 install: _prebuild _apk
-    & "{{ANDROID_HOME}}/platform-tools/adb" install -r mobile/android/app/build/outputs/apk/release/app-release.apk
+    & "{{ANDROID_HOME}}/platform-tools/adb" install -r client/android/app/build/outputs/apk/release/app-release.apk
 
-[working-directory: 'mobile']
+[working-directory: 'client']
 _prebuild:
     npm install
     npx expo prebuild --platform android
 
-[working-directory: 'mobile/android']
+[working-directory: 'client/android']
 _apk:
     ./gradlew assembleRelease
 
 # Build the web app the server serves (no restart needed, reload the page)
-[working-directory: 'mobile']
+[working-directory: 'client']
 web:
     npm install
     npm run build:web

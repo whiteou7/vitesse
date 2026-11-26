@@ -4,7 +4,7 @@ The app estimates each set's RPE from the speed of its last full rep. Each lift 
 own starting curve, and the curve adapts to the lifter as they log the RPE they felt.
 
 Code: `RPE_CURVES`, `rpeFit`, `estimateRpe`, `rpeRange` in
-[mobile/src/lib/metrics.ts](../../mobile/src/lib/metrics.ts). Shown on the set screen
+[client/src/lib/metrics.ts](../../client/src/lib/metrics.ts). Shown on the set screen
 ("RPE est", "RPE felt"), in History, and in Trends ("Rep speed vs RPE": the starting
 curve, the lifter's curve, and the reps it learned from).
 
