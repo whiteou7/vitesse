@@ -98,7 +98,7 @@ export type RpeFit = { v0: number; a: number; scatter: number }
 
 // lift: the main lift a variation counts toward (Pause squat -> Squat); missing means the exercise is a main lift.
 // learn: false keeps a set (a misgrooved one, say) out of the learned constants. It still gets estimates.
-type RpeSet = { exercise?: string; lift?: string; learn?: boolean; rpe?: number | null; reps: Rep[]; excluded?: number[] }
+export type RpeSet = { exercise?: string; lift?: string; learn?: boolean; rpe?: number | null; reps: Rep[]; excluded?: number[] }
 export const liftOf = (s: { exercise?: string; lift?: string }) => s.lift ?? s.exercise
 // Whether a set trains the constants of `exercise` (a main lift).
 const teaches = (s: RpeSet, exercise: string) => liftOf(s) === exercise && s.learn !== false
@@ -158,7 +158,7 @@ export const RM_CURVES: Record<string, { k: number; slope: number; vmax: number 
 }
 const RM_K = 31 // rep constant for lifts without a curve
 export type RmFit = { k: number; slope?: number; vmax?: number }
-type RmSet = RpeSet & { start: number; load_kg?: number | null }
+export type RmSet = RpeSet & { start: number; load_kg?: number | null }
 
 export const median = (xs: number[]) => {
   if (!xs.length) return 0

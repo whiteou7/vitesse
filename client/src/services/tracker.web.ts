@@ -1,4 +1,4 @@
-import type { WifiNetwork } from './wifiCreds'
+import type { WifiNetwork } from '../lib/wifiCreds'
 
 // Browsers (Safari above all) can't reach the tracker over Bluetooth. On the web the tracker's WiFi is set
 // from its own hotspot page instead (see the Tracker WiFi card in Settings).

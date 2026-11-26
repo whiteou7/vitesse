@@ -132,3 +132,17 @@ drive root, because ninja fails on Windows paths over 260 characters (see
 `client/plugins/short-cxx.js`). The APK has the debug signature, which is fine for sideloading.
 
 `npm test` in `client/` runs the metrics tests.
+
+### Client code
+
+```
+client/src/
+  app/          screens (expo-router routes); each one puts components and hooks together
+  components/   ui/ (buttons, fields, cards, info button), charts/, media/ (camera, add video),
+                and one folder per screen: record/, set/, history/, trends/, load/, settings/
+  hooks/        screen logic: server status polling, recording a set, loading sets, the video player
+  services/     talking to the server, the tracker (Bluetooth), uploads and the gallery
+  lib/          pure logic and app state: metrics, estimates, trends, load plan, settings, theme
+```
+
+A file with a `.web.ts` or `.web.tsx` twin has a browser version; Metro picks the right one.

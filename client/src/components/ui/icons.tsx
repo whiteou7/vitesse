@@ -1,5 +1,5 @@
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg'
-import { theme as t } from '../lib/theme'
+import { theme as t } from '../../lib/theme'
 
 // Small line icons for the Record screen's buttons.
 

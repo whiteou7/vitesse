@@ -1,4 +1,4 @@
-import type { Rep } from './metrics'
+import type { Rep } from '../lib/metrics'
 
 export type Status = {
   reps: Rep[]

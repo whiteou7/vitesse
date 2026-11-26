@@ -1,168 +1,50 @@
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
-import { useFocusEffect, useRouter } from 'expo-router'
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useFocusEffect } from 'expo-router'
+import { useCallback, useRef, useState, type ComponentRef } from 'react'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { getStatus, startSet, stopSet } from '../../lib/api'
-import { toKg, useSettings, type Hold } from '../../lib/settings'
-import { fullReps } from '../../lib/metrics'
+import { useSettings } from '../../lib/settings'
 import { theme as t } from '../../lib/theme'
-import { addPending, pendingUri, uploadPending } from '../../lib/uploads'
-import { autoSave, prepareGallery, saveToGallery } from '../../lib/gallery'
-import { Camera, type CameraHandle } from '../../components/Camera'
-import { Button, Chip, ErrorCard, Field, fmt, InfoButton } from '../../components/ui'
-import { LiftPicker } from '../../components/LiftPicker'
-import { CameraIcon, PhoneIcon } from '../../components/icons'
-
-// The way to hold the phone next, and how far the server turns the video (degrees counterclockwise) for each.
-const NEXT_HOLD: Record<Hold, Hold> = { portrait: 'left', left: 'right', right: 'portrait' }
-const TURN: Record<Hold, number> = { portrait: 0, left: 90, right: 270 }
-const HOLD_NAME: Record<Hold, string> = { portrait: 'Portrait', left: 'Landscape, top to the left', right: 'Landscape, top to the right' }
+import { Camera, type CameraHandle } from '../../components/media/Camera'
+import { Button, ErrorCard } from '../../components/ui'
+import { LiveVelocity } from '../../components/record/LiveVelocity'
+import { RecordToolbar } from '../../components/record/RecordToolbar'
+import { SetSetup, type Setup } from '../../components/record/SetSetup'
+import { TrackerStatus } from '../../components/record/TrackerStatus'
+import { rs } from '../../components/record/styles'
+import { useAppActive } from '../../hooks/useAppActive'
+import { useKeepAwakeWhile } from '../../hooks/useKeepAwakeWhile'
+import { useKeyboardOverlap } from '../../hooks/useKeyboardOverlap'
+import { useRecorder } from '../../hooks/useRecorder'
+import { useServerStatus } from '../../hooks/useServerStatus'
 
 export default function Record() {
   const settings = useSettings()
-  const router = useRouter()
   const insets = useSafeAreaInsets()
   const cam = useRef<CameraHandle>(null)
+  const root = useRef<ComponentRef<typeof View>>(null)
   const [withSound, setWithSound] = useState(false)
   const [camReady, setCamReady] = useState(false)
-  const [lift, setLift] = useState('Squat')
-  const [variation, setVariation] = useState('') // '' records the main lift itself
-  const [learn, setLearn] = useState(true) // whether the set trains the lift's constants
-  const [load, setLoad] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [recording, setRecording] = useState(false)
-  const [status, setStatus] = useState<Awaited<ReturnType<typeof getStatus>> | null>(null)
+  const [setup, setSetup] = useState<Setup>({ lift: 'Squat', variation: '', learn: true, load: '' })
   const [focused, setFocused] = useState(true)
-  const [fg, setFg] = useState(AppState.currentState === 'active')
-  const root = useRef<ComponentRef<typeof View>>(null)
-  const [kb, setKb] = useState(0) // how much of this screen the keyboard covers
-  const run = useRef<{ id: string; video: Promise<string | undefined>; stopped: boolean }>(null)
-
-  const recordingRef = useRef(false)
-  recordingRef.current = recording
+  const fg = useAppActive()
+  const kb = useKeyboardOverlap(root) // the panel moves up by this so the keyboard leaves the Record button visible
 
   useFocusEffect(useCallback(() => (setFocused(true), () => (setFocused(false), setCamReady(false))), []))
 
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => setFg(s === 'active'))
-    return () => sub.remove()
-  }, [])
-  // Android draws edge to edge, so the keyboard covers the Record button unless the panel moves up by the overlap.
-  useEffect(() => {
-    if (Platform.OS !== 'android') return
-    const show = Keyboard.addListener('keyboardDidShow', (e) =>
-      root.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => setKb(Math.max(0, y + h - e.endCoordinates.screenY))),
-    )
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0))
-    return () => (show.remove(), hide.remove())
-  }, [])
-  // A browser drops the wake lock whenever the page is hidden, so it is taken again on return (fg).
-  useEffect(() => {
-    if (!recording || !fg) return
-    activateKeepAwakeAsync('record').catch(() => {})
-    return () => void deactivateKeepAwake('record').catch(() => {})
-  }, [recording, fg])
-
-  // One request at a time, 300 ms apart, only while visible.
-  useEffect(() => {
-    if (!focused || !fg) return
-    let stop = false
-    let timer: ReturnType<typeof setTimeout>
-    const tick = async () => {
-      try {
-        const st = await getStatus()
-        if (stop) return
-        setStatus(st)
-        // The server keeps recording while the app is in the background or was closed, so pick that set up again.
-        if (st.recording && st.session && run.current?.id !== st.session) {
-          run.current = { id: st.session, video: Promise.resolve(undefined), stopped: true }
-          setRecording(true)
-        }
-      } catch {
-        if (!stop) setStatus(null)
-      }
-      if (!stop) timer = setTimeout(tick, 300)
-    }
-    tick()
-    return () => {
-      stop = true
-      clearTimeout(timer)
-    }
-  }, [recording, focused, fg, settings.serverUrl])
-
   const camOk = settings.camera && camReady
+  const rec = useRecorder(cam, camOk, () => setStatus(null))
+  const [status, setStatus] = useServerStatus(focused && fg, [rec.recording, settings.serverUrl], (st) => {
+    if (st.recording && st.session) rec.resume(st.session)
+  })
+  useKeepAwakeWhile(rec.recording && fg, 'record')
 
-  async function start() {
-    setError('')
-    setNotice('')
-    setBusy(true)
-    try {
-      await getStatus() // unreachable server: fail before the camera starts recording
-      if (camOk && settings.saveToGallery && autoSave) await prepareGallery() // asked now, not mid-set
-      const video = camOk
-        ? cam.current!.record().then(
-            (uri) => uri,
-            () => (setNotice('Recording failed mid-set. The data is kept, without video.'), undefined),
-          )
-        : Promise.resolve(undefined)
-      // The screen stays upright, so a landscape set is filmed sideways and the server turns the video. A browser that
-      // turned with the phone already films landscape.
-      const rotate = camOk && !cam.current!.landscape() ? TURN[settings.hold] : 0
-      let id: string
-      try {
-        id = (await startSet({ exercise: variation || lift, learn, load_kg: load ? toKg(settings, parseFloat(load)) : null, offset: settings.offset, rotate })).id
-      } catch (e) {
-        cam.current?.stop()
-        throw e
-      }
-      run.current = { id, video, stopped: false }
-      setStatus(null)
-      setRecording(true)
-    } catch (e) {
-      setError(`Could not connect. Check your internet connection and that the tracker is on. (${(e as Error).message})`)
-    }
-    setBusy(false)
-  }
-
-  async function stop() {
-    const r = run.current!
-    setBusy(true)
-    setError('')
-    try {
-      let saved: Promise<unknown> = Promise.resolve()
-      if (!r.stopped) {
-        cam.current?.stop()
-        const uri = await r.video
-        if (uri) {
-          await addPending(r.id, uri).catch(() => setNotice('Could not keep the video on the phone.'))
-          const kept = pendingUri(r.id)
-          // The full, uncut video goes to the gallery before the upload removes the phone's working copy.
-          if (kept && settings.saveToGallery && autoSave) saved = saveToGallery(kept).catch(() => setNotice('Could not save the video to your gallery.'))
-        }
-        r.stopped = true
-      }
-      await stopSet(r.id)
-      setRecording(false)
-      recordingRef.current = false
-      router.push(`/set/${r.id}`)
-      saved.finally(() => uploadPending(r.id))
-    } catch (e) {
-      setError(`Could not stop the set: ${(e as Error).message}`)
-    }
-    setBusy(false)
-  }
-
-  const reps = fullReps({ reps: status?.reps ?? [] })
-  const last = reps[reps.length - 1]
+  const start = () => rec.start({ exercise: setup.variation || setup.lift, learn: setup.learn, load: setup.load })
 
   return (
     <View ref={root} style={s.root}>
       {!settings.camera ? (
         <Text style={s.placeholder}>Camera off</Text>
-      ) : !focused && !recording ? null : (
+      ) : !focused && !rec.recording ? null : (
         <Camera
           ref={cam}
           style={StyleSheet.absoluteFill}
@@ -177,70 +59,18 @@ export default function Record() {
       )}
       <ScrollView style={StyleSheet.absoluteFill} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.overlay, { paddingTop: insets.top + 12, paddingBottom: 16 + kb, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }]}>
         {/* Status and camera mode at the top, the rest at the bottom, so the camera view stays clear. */}
-        <View style={[s.row, { flexWrap: 'nowrap', justifyContent: 'space-between', marginBottom: 'auto' }]}>
-          <View style={[s.row, s.panel, { flexWrap: 'nowrap', flexShrink: 1, minHeight: 48, paddingVertical: 8 }]}>
-            <View style={[s.dot, { backgroundColor: status?.device_online ? t.accent : t.danger }]} />
-            <Text style={[s.text, { flexShrink: 1 }]} numberOfLines={1}>
-              {status?.device_online ? 'Tracker ready' : status ? 'Tracker not connected' : 'No connection'}
-              {recording ? ' · recording' : ''}
-            </Text>
-          </View>
-          <View style={[s.row, { flexWrap: 'nowrap' }]}>
-            {!recording && settings.camera && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Video: ${HOLD_NAME[settings.hold]}`}
-                accessibilityHint="Changes how you hold the phone to film"
-                onPress={() => settings.update({ hold: NEXT_HOLD[settings.hold] })}
-                style={[s.panel, s.icon]}
-              >
-                <PhoneIcon hold={settings.hold} />
-              </Pressable>
-            )}
-            {!recording && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={settings.camera ? 'Camera on' : 'Camera off'}
-                accessibilityHint="Turns the app's camera on or off"
-                onPress={() => settings.update({ camera: !settings.camera })}
-                style={[s.panel, s.icon]}
-              >
-                <CameraIcon off={!settings.camera} />
-              </Pressable>
-            )}
-            <InfoButton topic="record" />
-          </View>
+        <View style={[rs.row, { flexWrap: 'nowrap', justifyContent: 'space-between', marginBottom: 'auto' }]}>
+          <TrackerStatus status={status} recording={rec.recording} />
+          <RecordToolbar recording={rec.recording} />
         </View>
-        {recording && settings.camera && !withSound && <Text style={[s.text, s.panel]}>No sound: microphone access is off</Text>}
-        {recording && (
-          <View style={s.panel}>
-            <Text style={[s.big, { color: t.accent }]}>{fmt(Math.max(status?.velocity ?? 0, 0))}</Text>
-            <Text style={s.text}>
-              m/s · {reps.length} {reps.length === 1 ? 'rep' : 'reps'} · last rep avg <Text style={{ color: t.accent, fontFamily: t.mono }}>{last ? fmt(last.mean_velocity) : '-'}</Text> m/s
-            </Text>
-          </View>
-        )}
-        {!!notice && <Text style={{ color: t.danger }}>{notice}</Text>}
-        {!!error && <ErrorCard message={error} onRetry={recording ? stop : start} />}
-        {!recording ? (
-          <View style={[s.panel, { gap: 8 }]}>
-            <LiftPicker
-              lift={lift}
-              variation={variation}
-              onChange={(l, v) => {
-                setLift(l)
-                setVariation(v)
-                setLearn((settings.variations[l] ?? []).find((x) => x.name === v)?.learn ?? true)
-              }}
-            />
-            <View style={[s.row, { flexWrap: 'nowrap', alignItems: 'flex-end' }]}>
-              <Field style={{ width: 110 }} label={`Load (${settings.units})`} value={load} onChangeText={setLoad} keyboardType="decimal-pad" />
-              <Chip label={learn ? 'Learning on' : 'Learning off'} selected={learn} onPress={() => setLearn(!learn)} />
-              <Button title="Record" busy={busy} onPress={start} style={{ flex: 1 }} />
-            </View>
-          </View>
+        {rec.recording && settings.camera && !withSound && <Text style={[rs.text, rs.panel]}>No sound: microphone access is off</Text>}
+        {rec.recording && <LiveVelocity status={status} />}
+        {!!rec.notice && <Text style={{ color: t.danger }}>{rec.notice}</Text>}
+        {!!rec.error && <ErrorCard message={rec.error} onRetry={rec.recording ? rec.stop : start} />}
+        {!rec.recording ? (
+          <SetSetup setup={setup} onChange={setSetup} busy={rec.busy} onRecord={start} />
         ) : (
-          <Button title="Stop set" variant="danger" busy={busy} onPress={stop} style={{ minHeight: 64 }} />
+          <Button title="Stop set" variant="danger" busy={rec.busy} onPress={rec.stop} style={{ minHeight: 64 }} />
         )}
       </ScrollView>
     </View>
@@ -251,11 +81,4 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
   placeholder: { color: t.textMuted, textAlign: 'center', marginTop: 120, paddingHorizontal: 32 },
   overlay: { flexGrow: 1, justifyContent: 'flex-end', gap: 12, paddingHorizontal: 16 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  text: { color: t.text, fontSize: 14 },
-  big: { fontFamily: t.mono, fontSize: 72, fontWeight: '700' },
-  panel: { backgroundColor: 'rgba(13,14,17,0.8)', borderColor: t.border, borderWidth: 1, borderRadius: t.radius, padding: 12 },
-  icon: { width: 48, height: 48, padding: 0, alignItems: 'center', justifyContent: 'center' },
 })
-

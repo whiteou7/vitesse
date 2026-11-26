@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { AppState, Platform } from 'react-native'
-import { getLifts, putLifts, setBaseUrl, type Lifts } from './api'
+import { getLifts, putLifts, setBaseUrl, type Lifts } from '../services/api'
 import { kgToLb } from './metrics'
 import type { WifiNetwork } from './wifiCreds'
 

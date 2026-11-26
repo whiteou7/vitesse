@@ -2,10 +2,11 @@ import { File } from 'expo-file-system'
 import * as Gallery from 'expo-media-library/legacy'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { clockSkew, getStatus, type SetFull } from '../lib/api'
-import { placeVideo, repSpan } from '../lib/metrics'
-import { theme as t } from '../lib/theme'
-import { Button, Card, fmt } from './ui'
+import { clockSkew, getStatus, type SetFull } from '../../services/api'
+import { placeVideo, repSpan } from '../../lib/metrics'
+import { theme as t } from '../../lib/theme'
+import { fmt } from '../../lib/format'
+import { Button, Card } from '../ui'
 
 // "Add video from gallery" on the set page: a video filmed with the phone's own camera. AddVideo.web.tsx is the
 // browser version (a file picker). onAttach gets the video's uri and where it starts in server time (null: unknown).

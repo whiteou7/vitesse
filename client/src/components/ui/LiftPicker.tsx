@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { mainLifts, useSettings } from '../lib/settings'
-import { theme as t } from '../lib/theme'
-import { Chip } from './ui'
+import { mainLifts, useSettings } from '../../lib/settings'
+import { theme as t } from '../../lib/theme'
+import { Chip } from './Chip'
 
 // Main lift chips in one scrolling row, then a chip that opens the lift's variations in a modal.
 // variation '' is the main lift itself. With `all`, an "All" chip comes first and picks lift ''.

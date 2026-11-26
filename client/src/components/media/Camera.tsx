@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
-import type { VideoQuality } from '../lib/settings'
+import type { VideoQuality } from '../../lib/settings'
 
 // The Record screen's camera. Camera.web.tsx is the browser version (getUserMedia + MediaRecorder).
 export type CameraHandle = {

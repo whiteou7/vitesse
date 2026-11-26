@@ -22,7 +22,7 @@
 #include "config.h"
 #include "secrets.h"
 
-// Same UUIDs as client/src/lib/tracker.ts.
+// Same UUIDs as client/src/services/tracker.ts.
 #define BLE_SERVICE_UUID "7c1f0001-3a5e-4c8e-9b1d-2f6a8e4d5b10"
 #define BLE_CREDS_UUID "7c1f0002-3a5e-4c8e-9b1d-2f6a8e4d5b10"
 #define BLE_STATUS_UUID "7c1f0003-3a5e-4c8e-9b1d-2f6a8e4d5b10"

@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import { clockSkew, getStatus } from '../lib/api'
-import { placeVideo, repSpan } from '../lib/metrics'
-import { readBlob, videoTime } from '../lib/videoTime'
+import { clockSkew, getStatus } from '../../services/api'
+import { placeVideo, repSpan } from '../../lib/metrics'
+import { readBlob, videoTime } from '../../lib/videoTime'
 import type { AddVideoProps } from './AddVideo' // types only: './AddVideo' is this file on the web
-import { Button } from './ui'
+import { Button } from '../ui'
 
 // How long a video is, from the browser itself, for files without an mvhd box (WebM).
 const probeDuration = (url: string) =>
