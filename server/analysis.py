@@ -13,6 +13,8 @@ PAUSE = 0.2  # s the bar must hold still (under STILL) at the top for the rep to
 STILL = 0.05  # m/s
 DIP = 0.003  # m, a drop this big after the bar first reaches lockout means it got there
 FLOOR = 0.25  # share of the rep's ROM: the slow setup before a pull happens below this
+FINISH_ROM = 0.04  # m, a slow finish at most this long is left out of the mean velocity...
+FINISH_TIME = 0.4  # s, ...if it also takes at most this long
 SMOOTHING = 5  # samples in the moving average (5 = 50 ms at 100 Hz)
 
 
@@ -22,17 +24,22 @@ def velocity(t, pos):
     return np.convolve(v, np.ones(SMOOTHING) / SMOOTHING, mode="same")
 
 
-def find_reps(t, pos):
+def find_reps(t, pos, from_floor=None):
     """Each rep is one rise of the bar from a low point to a high point.
 
     Works from position, not velocity, so a stall or a dip smaller than REVERSAL
     stays inside the rep. Lift order doesn't matter (squat or deadlift).
+
+    from_floor: the set starts with the bar at the bottom (a deadlift). None works it out from
+    where the bar rests at the start of the trace.
     """
     t, pos = np.asarray(t, float), np.asarray(pos, float)
     if len(t) < SMOOTHING * 2:
         return []
     v = velocity(t, pos)
     reps = []
+    if from_floor is None:  # a deadlift rests on the floor, a bench or squat in the rack up top
+        from_floor = pos[0] < (pos.min() + pos.max()) / 2
 
     def add_rep(low, high):
         if pos[high] - pos[low] < MIN_ROM:
@@ -41,10 +48,12 @@ def find_reps(t, pos):
         # A deadlift lands, bounces and settles, then the lifter sets up and takes the slack out
         # before the pull, so the lowest point can be well before the rep. Start at the last
         # moment the bar was still slow (under CREEP) in the bottom part of the rise. A stall
-        # higher up (a grinder) stays inside the rep.
+        # higher up (a grinder) stays inside the rep. Only for a lift off the floor: a bench or
+        # squat has no setup at the bottom, and a heavy one can rise slowly off it for most of a
+        # second, which is part of the rep.
         floor = pos[low] + FLOOR * (pos[high] - pos[low])
         slow = low + np.flatnonzero((v[low:high + 1] < CREEP) & (pos[low:high + 1] < floor))
-        if slow.size:
+        if from_floor and slow.size:
             start = max(start, slow[-1])
         end = low + np.argmax(pos[low:high + 1] >= pos[high] - EDGE)
         # Walking a squat back into the rack lifts the bar again after a pause at lockout, so the
@@ -82,11 +91,18 @@ def find_reps(t, pos):
 
     def rep(start, end):
         rom = pos[end] - pos[start]
+        # A slow finish (the bar slowing under CREEP after its fastest point, then creeping on to
+        # lockout) stays in the rep but is left out of the mean when it is short in both distance
+        # and time. A grinder's sticking point has far more than FINISH_ROM still to go.
+        fast = start + np.argmax(v[start:end + 1])
+        finish = fast + np.argmax(v[fast:end + 1] < CREEP)
+        if v[finish] >= CREEP or pos[end] - pos[finish] > FINISH_ROM or t[end] - t[finish] > FINISH_TIME:
+            finish = end
         return {
             "start": float(t[start]),
             "end": float(t[end]),
             "rom": float(rom),
-            "mean_velocity": float(rom / (t[end] - t[start])),
+            "mean_velocity": float((pos[finish] - pos[start]) / (t[finish] - t[start])),
             "peak_velocity": float(v[start:end + 1].max()),
         }
 

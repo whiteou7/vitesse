@@ -75,7 +75,7 @@ assert len(reps) == 1 and reps[0]["end"] < 49.2, reps
 t8 = np.arange(36, 39.3, 0.01)
 pos8 = np.interp(t8, [36, 36.5, 36.6, 36.75, 36.85, 37, 37.4, 37.9, 38.5, 38.85, 39.3],
                  [0.48, 0.1786, 0.2083, 0.1793, 0.19, 0.187, 0.188, 0.211, 0.4237, 0.5744, 0.465])
-reps = find_reps(t8, pos8)
+reps = find_reps(t8, pos8, from_floor=True)  # a crop: the set itself starts on the floor
 assert len(reps) == 1 and reps[0]["start"] > 37.8 and 0.35 < reps[0]["mean_velocity"] < 0.5, reps
 
 # Bench, last rep: lockout at 77.3 cm, settles 6 mm lower, then rises 2 cm at about 0.1 m/s onto
@@ -95,5 +95,24 @@ pos10 = np.interp(t10, [64, 65, 66, 67, 68, 69, 71, 72, 72.8, 73.4, 73.8, 74, 74
                    1.1433, 1.131, 1.1639, 1.2135, 1.148, 1.1476])
 reps = find_reps(t10, pos10)
 assert len(reps) == 3 and reps[-1]["end"] < 74.1 and 0.4 < reps[-1]["mean_velocity"] < 0.5, reps
+
+# Spoto bench, last rep of a heavy set: paused 2 cm off the chest at 57.4 cm, then grinds up
+# 5 cm at under 0.1 m/s for most of a second before speeding up to lockout at 79.1 cm. Shape
+# taken from a real 115 kg set: the rep starts off the pause, not where it speeds up.
+t10 = np.arange(46, 50, 0.01)
+pos10 = np.interp(t10, [46, 46.5, 46.75, 47, 47.25, 47.45, 47.55, 47.75, 48, 48.4, 48.7, 49, 49.13, 50],
+                  [0.725, 0.713, 0.659, 0.605, 0.579, 0.574, 0.575, 0.587, 0.613, 0.647, 0.689, 0.768, 0.791, 0.789])
+reps = find_reps(t10, pos10)
+assert len(reps) == 1 and reps[0]["start"] < 47.7 and reps[0]["rom"] > 0.2, reps
+
+# Deadlift, 245 kg single: main pull to 35.4 cm, slows under 0.1 m/s, then creeps 2.6 cm on to
+# lockout over 0.36 s. Shape taken from a real set: the creep stays in the rep (end, ROM) but
+# not in the mean velocity.
+t11 = np.arange(61, 66.5, 0.01)
+pos11 = np.interp(t11, [61, 62.04, 62.55, 63, 63.69, 63.99, 64.08, 64.23, 64.35, 64.6, 65, 65.5, 66.5],
+                  [0.046, 0.046, 0.0635, 0.095, 0.2641, 0.3537, 0.3582, 0.374, 0.3796, 0.3729, 0.37, 0.05, 0.045])
+reps = find_reps(t11, pos11)
+assert len(reps) == 1 and reps[0]["end"] > 64.15 and reps[0]["rom"] > 0.27, reps
+assert 0.24 < reps[0]["mean_velocity"] < 0.3, reps  # 0.227 when the creep counts
 
 print("ok")
