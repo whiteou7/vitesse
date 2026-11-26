@@ -1,17 +1,16 @@
 import { useEvent } from 'expo'
-import { File, Paths } from 'expo-file-system'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import * as MediaLibrary from 'expo-media-library'
-import * as Gallery from 'expo-media-library/legacy'
-import * as Sharing from 'expo-sharing'
 import { useVideoPlayer, VideoView, type TimeUpdateEventPayload } from 'expo-video'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
-import { clockSkew, deleteSet, deleteVideo, getSet, getStatus, listSets, patchSet, renderedUrl, renderSet, videoUrl, type SetFields, type SetFull, type SetSummary } from '../../lib/api'
-import { best, estimateRMs, estimateRpe, fullReps, lossPct, meanOf, placeVideo, rpeFit, rpeRange, rpeText, velocityAt, velocityTrace } from '../../lib/metrics'
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { deleteSet, deleteVideo, getSet, listSets, patchSet, renderedUrl, renderSet, videoUrl, type SetFields, type SetFull, type SetSummary } from '../../lib/api'
+import { best, estimateRMs, estimateRpe, fullReps, lossPct, meanOf, rpeFit, rpeRange, rpeText, velocityAt, velocityTrace } from '../../lib/metrics'
 import { mainLiftOf, showLoad, toKg, useSettings, withLifts } from '../../lib/settings'
 import { theme as t } from '../../lib/theme'
 import { addPending, pendingUri, removePending, uploadPending, useUploadState } from '../../lib/uploads'
+import { confirm, notify } from '../../lib/confirm'
+import { saveOriginal, saveRendered, shareRendered } from '../../lib/gallery'
+import { AddVideo } from '../../components/AddVideo'
 import { TraceChart } from '../../components/charts'
 import { Button, Card, Chip, ErrorCard, Field, fmt, Stat } from '../../components/ui'
 
@@ -19,14 +18,6 @@ const cell = { color: t.text, fontFamily: t.mono, fontSize: 13, flex: 1 } as con
 const head = { color: t.textMuted, fontSize: 11, fontWeight: '600', textTransform: 'uppercase', flex: 1 } as const
 const strike = { textDecorationLine: 'line-through' } as const
 const when = (s: number) => new Date(s * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-const clock = (d: number) => `${Math.floor(Math.round(d) / 60)}:${String(Math.round(d) % 60).padStart(2, '0')}`
-const megabytes = (uri: string) => {
-  try {
-    return (new File(uri).size ?? 0) / 1e6
-  } catch {
-    return 0
-  }
-}
 
 export default function SetScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -43,7 +34,7 @@ export default function SetScreen() {
   const [rendered, setRendered] = useState(false)
   const [layout, setLayout] = useState<'panel' | 'box'>('panel')
   const [busy, setBusy] = useState('')
-  const [videos, setVideos] = useState<Gallery.Asset[] | null>(null) // gallery list, open while not null
+  const [note, setNote] = useState('') // how a picked video was lined up, or a save result
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
 
@@ -139,76 +130,52 @@ export default function SetScreen() {
     }
     setBusy('')
   }
-  const download = async () =>
-    (await File.downloadFileAsync(renderedUrl(id), new File(Paths.cache, `vbt-${id}.mp4`), { idempotent: true })).uri
-  const gallery = run('gallery', async () => {
-    if (!(await MediaLibrary.requestPermissionsAsync(true)).granted) throw new Error('Gallery permission denied')
-    await MediaLibrary.Asset.create(await download())
-    Alert.alert('Saved to gallery')
-  })
-  const share = run('share', async () => Sharing.shareAsync(await download()))
+  const said = (msg: string) => {
+    if (msg) Platform.OS === 'web' ? setNote(msg) : notify(msg)
+  }
+  const gallery = run('gallery', async () => said(await saveRendered(id)))
+  const share = run('share', async () => said(await shareRendered(id)))
+  const original = run('original', async () => said(await saveOriginal!(id)))
   const render = run('render', async () => {
     await renderSet(id, load ? `${load} ${settings.units}` : '', layout)
     await refresh()
   })
   const remove = () =>
-    Alert.alert('Delete this set?', 'The set and its video are removed from the server.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          setBusy('delete')
-          try {
-            await deleteSet(id)
-            router.back()
-          } catch (e) {
-            Alert.alert('Could not delete the set', e instanceof Error ? e.message : String(e)) // the error card is off screen up top
-          }
-          setBusy('')
-        },
-      },
-    ])
+    confirm('Delete this set?', 'The set and its video are removed from the server.', 'Delete', async () => {
+      setBusy('delete')
+      try {
+        await deleteSet(id)
+        if (router.canGoBack()) router.back()
+        else router.replace('/history') // opened from a link or a reload, with nothing to go back to
+      } catch (e) {
+        notify('Could not delete the set', e instanceof Error ? e.message : String(e)) // the error card is off screen up top
+      }
+      setBusy('')
+    })
   const unvideo = () =>
-    Alert.alert(
+    confirm(
       'Remove the video?',
       local && !set.has_video
         ? 'The upload stops and the copy on this phone is deleted. A video you picked from the gallery stays in the gallery.'
         : 'The video and its render are removed from the server. The set and its data stay. A video you picked from the gallery stays in the gallery.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: run('unvideo', async () => {
-            removePending(id)
-            setLocal(null)
-            setRendered(false)
-            if (set.has_video) await deleteVideo(id)
-            await refresh()
-          }),
-        },
-      ],
+      'Remove',
+      run('unvideo', async () => {
+        removePending(id)
+        setLocal(null)
+        setRendered(false)
+        setNote('')
+        if (set.has_video) await deleteVideo(id)
+        await refresh()
+      }),
     )
-  // Your own recording: recent gallery videos, the ones covering this set first (then newest).
-  const browse = run('browse', async () => {
-    await getStatus().catch(() => {}) // measures how far the phone's clock is from the server's
-    if (!(await Gallery.requestPermissionsAsync(false, ['video'])).granted) throw new Error('Gallery permission denied')
-    const page = await Gallery.getAssetsAsync({ mediaType: Gallery.MediaType.video, sortBy: [[Gallery.SortBy.creationTime, false]], first: 30 })
-    setVideos(page.assets)
-  })
-  // Place videos against the reps (10 s either side) rather than the whole set, in server time.
-  const span: [number, number] = set.reps.length ? [set.start + set.reps[0].start - 10, set.start + set.reps[set.reps.length - 1].end + 10] : [set.start, set.stop ?? set.start]
-  const picks = (videos ?? [])
-    .map((a) => ({ a, at: placeVideo(a.creationTime / 1000 + clockSkew(), a.duration, ...span), edited: a.modificationTime / 1000 - a.creationTime / 1000 > a.duration + 60 }))
-    .sort((x, y) => +(y.at.covered > 0) - +(x.at.covered > 0))
-  const attach = (a: Gallery.Asset, start: number) =>
+  // A video from the phone's own camera. start: where it begins in server time, null when it has no usable time.
+  const attach = (uri: string, start: number | null, why: string) =>
     run('attach', async () => {
-      await addPending(id, a.uri, true) // a copy: the original stays in the gallery
+      await addPending(id, uri, true) // a copy: the original stays in the gallery
       setLocal(pendingUri(id) ?? null)
-      setVideos(null)
-      const off = Math.round((set.start - start) * 10) / 10 // the video's timestamp lines it up; nudge to fine-tune
-      if (Math.abs(off) <= 600) {
+      setNote(why)
+      const off = start == null ? null : Math.round((set.start - start) * 10) / 10 // the video's timestamp lines it up; nudge to fine-tune
+      if (off != null && Math.abs(off) <= 600) {
         setOffset(off)
         await save({ offset: off })
       }
@@ -243,38 +210,9 @@ export default function SetScreen() {
         </Card>
       )}
 
-      {!hasVideo && upload.state === 'none' && (
-        <Button
-          title={videos ? 'Close gallery' : 'Add video from gallery'}
-          variant="secondary"
-          busy={busy === 'browse' || busy === 'attach'}
-          onPress={videos ? () => setVideos(null) : browse}
-        />
-      )}
-      {videos && (
-        <Card style={{ padding: 0 }}>
-          {picks.length === 0 && <Text style={{ color: t.textMuted, padding: 12 }}>No videos in your gallery.</Text>}
-          {picks.map(({ a, at, edited }, i) => {
-            const mb = megabytes(a.uri)
-            return (
-              <Pressable
-                key={a.id}
-                accessibilityRole="button"
-                onPress={() => attach(a, at.start)}
-                style={{ minHeight: 48, paddingHorizontal: 12, paddingVertical: 8, gap: 2, borderTopWidth: i ? 1 : 0, borderTopColor: t.border }}
-              >
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={{ color: t.text, fontFamily: t.mono }}>{when(at.start)} · {clock(a.duration)}</Text>
-                  {at.covered > 0 && <Text style={{ color: t.accent, fontSize: 12, fontWeight: '600' }}>Matches this set</Text>}
-                </View>
-                <Text style={{ color: edited ? t.danger : t.textMuted, fontSize: 12 }}>
-                  {a.filename} · {fmt(mb, 0)} MB{edited ? ' · edited copy, the original lines up better' : ''}
-                </Text>
-              </Pressable>
-            )
-          })}
-        </Card>
-      )}
+      {!hasVideo && upload.state === 'none' && <AddVideo set={set} busy={busy === 'attach'} onAttach={attach} onError={fail} />}
+      {hasVideo && saveOriginal && <Button title="Save video to Photos" variant="secondary" busy={busy === 'original'} onPress={original} />}
+      {!!note && <Text style={{ color: t.textMuted, fontSize: 12 }}>{note}</Text>}
 
       <Card style={{ gap: 12 }}>
         <Text style={{ color: t.textMuted, fontFamily: t.mono }}>Recorded {when(set.start)}</Text>
@@ -376,8 +314,14 @@ export default function SetScreen() {
           {hasRender && !running && (
             <>
               <Button title={rendered ? 'Play original' : 'Play overlay video'} variant="secondary" onPress={() => setRendered(!rendered)} />
-              <Button title="Save to gallery" variant="secondary" busy={busy === 'gallery'} onPress={gallery} />
-              <Button title="Share" variant="secondary" busy={busy === 'share'} onPress={share} />
+              {Platform.OS === 'web' ? (
+                <Button title="Save or share" variant="secondary" busy={busy === 'gallery'} onPress={gallery} /> // one share sheet does both in a browser
+              ) : (
+                <>
+                  <Button title="Save to gallery" variant="secondary" busy={busy === 'gallery'} onPress={gallery} />
+                  <Button title="Share" variant="secondary" busy={busy === 'share'} onPress={share} />
+                </>
+              )}
             </>
           )}
         </Card>

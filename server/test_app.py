@@ -134,9 +134,35 @@ assert st["session"] == live["id"] and st["reps"] == []
 assert client.delete(f"/api/sessions/{live['id']}").status_code == 400
 client.post(f"/api/sessions/{live['id']}/stop")
 assert client.get(f"/api/sessions/{live['id']}").get_json()["exercise"] == "Bench"
+again = client.post(f"/api/sessions/{live['id']}/stop")  # a retried Stop finds the set already stopped
+assert again.status_code == 200 and again.get_json()["id"] == live["id"]
+assert client.post("/api/sessions/20000101-000000/stop").status_code == 400
 assert client.delete(S).status_code == 200 and client.get(S).status_code == 404
 assert client.delete(S).status_code == 404
 assert [x["id"] for x in client.get("/api/sessions").get_json()] == [live["id"]]
+
+# a set left recording (the phone went to the camera app and never came back) stops by itself
+time.sleep(1.1)
+left = client.post("/api/sessions/start").get_json()["id"]
+server.active["start"] -= server.MAX_SET + 1
+send([[server.device["last_ms"] + 10, 0.0]])
+assert client.get("/api/status").get_json()["recording"] is False
+assert "stop" in client.get(f"/api/sessions/{left}").get_json()
+assert client.post(f"/api/sessions/{left}/stop").status_code == 200  # the phone's Stop on return still works
+client.delete(f"/api/sessions/{left}")
+
+# the web app: its pages load index.html, files and the API stay as they are
+server.WEB = Path(tempfile.mkdtemp())
+server.app.static_folder = str(server.WEB)
+assert client.get("/").status_code == 404  # not built yet
+(server.WEB / "index.html").write_text("<html>app</html>")
+(server.WEB / "manifest.json").write_text("{}")
+for page in ["/", "/history", f"/set/{live['id']}"]:
+    r = client.get(page)
+    assert r.status_code == 200 and b"app" in r.data and r.headers["Cache-Control"] == "no-cache", page
+assert client.get("/manifest.json").data == b"{}"
+assert client.get("/_expo/missing.js").status_code == 404
+assert client.get("/api/nope").status_code == 404 and client.get("/api/nope").get_json()["error"]
 
 send([[5, 0.0]])  # rebooted device: millis() went backwards
 assert len(server.samples) == 1

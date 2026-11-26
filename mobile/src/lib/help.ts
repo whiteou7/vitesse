@@ -1,3 +1,5 @@
+import { Platform } from 'react-native'
+
 // Instructions shown by the info button on each screen.
 export type HelpTopic = 'record' | 'load' | 'history' | 'trends' | 'settings' | 'set'
 export type Help = { title: string; items: { heading: string; text: string }[] }
@@ -64,4 +66,26 @@ export const HELP: Record<HelpTopic, Help> = {
       { heading: 'Details', text: 'Fix the lift name, weight, how hard it felt (RPE) and notes. Entering RPE improves your estimates.' },
     ],
   },
+}
+
+// The web app (iPhone and other browsers) films and saves differently and has no Bluetooth, so a few items
+// read differently there. Keyed by the heading they replace; null removes the item.
+const WEB: Partial<Record<HelpTopic, Record<string, { heading: string; text: string } | null>>> = {
+  record: {
+    'Film the set': { heading: 'Film the set', text: 'Prop the phone up so the whole bar path is in view. Turn the phone sideways to film in landscape. The video records with sound. Save it to Photos from the set page.' },
+    'Own camera': { heading: 'Own camera', text: 'Tap "Film in app" to switch to your own camera. Tap Record, then film the set in your camera app. The tracker keeps recording while you are away. Come back, tap Stop set, then add the video on the set page. It lines up by the time it was recorded.' },
+  },
+  settings: {
+    'Tracker WiFi': { heading: 'Tracker WiFi', text: 'The browser can\'t use Bluetooth, so set the tracker\'s WiFi from its setup hotspot. Join the network VBT-Tracker-XXXX (name on the tracker\'s screen, no password) and the setup page opens, or go to 192.168.4.1. Save up to 5 networks there, such as home and the gym. The tracker joins the strongest saved network in range, and moves to another one if its network drops.' },
+    'When Bluetooth is on': { heading: 'When setup is on', text: 'To save battery and memory, the tracker\'s setup hotspot turns on by itself only for the first 2 minutes after it starts, and only if it has no saved WiFi, can\'t join any of them, or the signal is weak (below -75 dBm, 1 bar on its screen). With good WiFi it stays off. Its screen shows Setup and the time left.' },
+    Recording: { heading: 'Recording', text: 'Video size and quality for filming in the app, up to 1080p in a browser. Film 4K with your camera app and add it on the set page.' },
+  },
+  set: {
+    Video: { heading: 'Video', text: 'Plays the set with the live bar speed and rep number on top. Tap a rep in the table to jump to it. Save video to Photos opens the share sheet, where Save Video puts it in your Photos.' },
+  },
+}
+if (Platform.OS === 'web') {
+  for (const [topic, swaps] of Object.entries(WEB) as [HelpTopic, NonNullable<(typeof WEB)[HelpTopic]>][]) {
+    HELP[topic].items = HELP[topic].items.flatMap((i) => (i.heading in swaps ? (swaps[i.heading] ? [swaps[i.heading]!] : []) : [i]))
+  }
 }

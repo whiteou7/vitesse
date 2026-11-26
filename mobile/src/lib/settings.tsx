@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { Platform } from 'react-native'
 import { setBaseUrl } from './api'
 import { kgToLb } from './metrics'
 import type { WifiNetwork } from './wifiCreds'
@@ -28,7 +29,8 @@ export const VIDEO_BITRATES = [4, 8, 12, 20, 40] // Mbps
 // learn: whether a new set of this variation trains its main lift's constants by default.
 export type Variation = { name: string; learn: boolean }
 const DEFAULTS: Settings = {
-  serverUrl: 'https://vbt.whiteou7.id.vn',
+  // The web app is served by the server itself, so it talks to wherever it was loaded from.
+  serverUrl: Platform.OS === 'web' && typeof location !== 'undefined' ? location.origin : 'https://vbt.whiteou7.id.vn',
   units: 'kg',
   offset: 0,
   customExercises: [],

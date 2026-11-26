@@ -1,4 +1,4 @@
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native'
 import { useState, type ReactNode } from 'react'
 import { HELP, type HelpTopic } from '../lib/help'
 import { theme as t } from '../lib/theme'
@@ -54,10 +54,22 @@ export const Chip = ({ label, selected, onPress }: { label: string; selected?: b
 )
 
 export function Field({ label, style, ...input }: { label: string; style?: ViewStyle } & TextInputProps) {
+  // The web's TextInput has no onEndEditing, so leaving the field (blur) stands in for it there.
+  const { onEndEditing, onBlur } = input
+  const web: Partial<TextInputProps> =
+    Platform.OS === 'web' && onEndEditing
+      ? {
+          onBlur: (e) => {
+            onBlur?.(e)
+            const text = (e.target as unknown as { value?: string })?.value ?? ''
+            onEndEditing({ ...e, nativeEvent: { ...e.nativeEvent, text } } as unknown as Parameters<typeof onEndEditing>[0])
+          },
+        }
+      : {}
   return (
     <View style={[{ gap: 4 }, style]}>
       <Text style={s.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor={t.textMuted} {...input} style={s.input} />
+      <TextInput accessibilityLabel={label} placeholderTextColor={t.textMuted} {...input} {...web} style={s.input} />
     </View>
   )
 }

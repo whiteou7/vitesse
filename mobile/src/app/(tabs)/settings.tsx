@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { Platform, ScrollView, Text, View } from 'react-native'
 import { getStatus, setBaseUrl } from '../../lib/api'
 import { EXERCISES, mainLifts, useSettings, VIDEO_BITRATES, VIDEO_QUALITIES, type Variation } from '../../lib/settings'
 import { theme as t } from '../../lib/theme'
@@ -87,6 +87,21 @@ function TrackerWifi() {
       {!!addMsg && <Text style={{ color: t.danger, fontSize: 12 }}>{addMsg}</Text>}
       <Button title="Send list to tracker" busy={sending} disabled={!list.length} onPress={send} />
       {result && <Text style={{ color: result.ok ? t.accent : t.danger }}>{result.text}</Text>}
+    </Card>
+  )
+}
+
+// Browsers can't use Bluetooth, so on the web the tracker's own setup hotspot sets its WiFi.
+function TrackerHotspot() {
+  return (
+    <Card style={{ gap: 12 }}>
+      <Text style={title}>Tracker WiFi</Text>
+      <Text style={{ color: t.textMuted }}>
+        Set the tracker's WiFi from its setup hotspot. When the tracker is in setup, its screen shows Setup and a network named VBT-Tracker-XXXX. Join that network from your phone's WiFi settings (it has no password). The setup page opens by itself, or go to http://192.168.4.1. Save up to {MAX_NETWORKS} networks there, such as home and the gym. The tracker joins the strongest one in range.
+      </Text>
+      <Text style={{ color: t.textMuted }}>
+        Setup turns on by itself for the first 2 minutes after the tracker starts, when it has no saved WiFi, can't join one, or the signal is weak.
+      </Text>
     </Card>
   )
 }
@@ -228,7 +243,7 @@ export default function Settings() {
         <Button title="Test connection" variant="secondary" busy={testing} onPress={test} />
         {result && <Text style={{ color: result.ok ? t.accent : t.danger }}>{result.text}</Text>}
       </Card>
-      <TrackerWifi />
+      {Platform.OS === 'web' ? <TrackerHotspot /> : <TrackerWifi />}
       <Card style={{ gap: 12 }}>
         <Text style={title}>Units</Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -238,18 +253,24 @@ export default function Settings() {
       </Card>
       <Card style={{ gap: 12 }}>
         <Text style={title}>Recording quality</Text>
-        <Text style={{ color: t.textMuted }}>For filming in the app. Higher settings look better but make bigger files. A phone that can't film 4K uses its best size.</Text>
+        <Text style={{ color: t.textMuted }}>
+          {Platform.OS === 'web'
+            ? 'For filming in the app. Higher settings look better but make bigger files. In a browser the most is 1080p; film 4K with your camera app and add it on the set page.'
+            : "For filming in the app. Higher settings look better but make bigger files. A phone that can't film 4K uses its best size."}
+        </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {VIDEO_QUALITIES.map((q) => <Chip key={q.value} label={q.label} selected={s.videoQuality === q.value} onPress={() => s.update({ videoQuality: q.value })} />)}
+          {VIDEO_QUALITIES.filter((q) => Platform.OS !== 'web' || q.value !== '2160p').map((q) => <Chip key={q.value} label={q.label} selected={s.videoQuality === q.value} onPress={() => s.update({ videoQuality: q.value })} />)}
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {VIDEO_BITRATES.map((b) => <Chip key={b} label={`${b} Mbps`} selected={s.videoBitrate === b} onPress={() => s.update({ videoBitrate: b })} />)}
         </View>
         <Text style={{ color: t.textMuted, fontSize: 12 }}>About {Math.round((s.videoBitrate * 60) / 8)} MB per minute.</Text>
+        {Platform.OS !== 'web' && ( // a browser can't save by itself; the set page has a Save video to Photos button
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: t.text, flex: 1 }}>Save a copy of each video to the gallery</Text>
           <Chip label={s.saveToGallery ? 'On' : 'Off'} selected={s.saveToGallery} onPress={() => s.update({ saveToGallery: !s.saveToGallery })} />
         </View>
+        )}
       </Card>
       <Lifts />
     </ScrollView>

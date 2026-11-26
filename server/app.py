@@ -1,4 +1,4 @@
-"""Flask server: receives encoder samples from the ESP32 and videos from the web client."""
+"""Flask server: receives encoder samples from the ESP32 and videos from the app, and serves the web app."""
 
 import json
 import re
@@ -16,13 +16,14 @@ from analysis import find_reps, velocity
 from render import NO_WINDOW, render
 
 DATA = Path(__file__).parent / "data"
-WEB = Path(__file__).parent.parent / "web" / "dist"  # the built web client, served at /
+WEB = Path(__file__).parent.parent / "mobile" / "dist"  # the app's web build (cd mobile && npm run build:web), served at /
 STOP_WAIT = 3  # s, how long Stop waits for samples still on their way from the ESP32
 LIVE_SETTLE = 0.3  # s, the bar must stay below a rep's top this long before /api/status reports the rep
 CHUNK_MAX = 95_000_000  # bytes per upload request, Cloudflare refuses request bodies over 100 MB
 TRIM_PAD = 10  # s of video kept before the first rep and after the last
 RETRIM_PAD = 5  # s, a sync change that leaves a rep closer than this to the trimmed video's edge trims again
 VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".webm")
+MAX_SET = 15 * 60  # s, a set still recording after this stops by itself; the sample buffer holds ~16 min
 
 app = Flask(__name__, static_folder=str(WEB), static_url_path="")
 CORS(app)
@@ -191,9 +192,35 @@ def finish(s):
     save_session(s)
 
 
+def web_app():
+    if not (WEB / "index.html").exists():
+        return "The web app is not built yet. Run: cd mobile && npm install && npm run build:web", 404
+    res = app.send_static_file("index.html")
+    res.headers["Cache-Control"] = "no-cache"  # a new build shows on the next load; the bundles it names are hashed
+    return res
+
+
 @app.get("/")
 def index():
-    return app.send_static_file("index.html")
+    return web_app()
+
+
+@app.errorhandler(404)
+def not_found(e):
+    """The web app's own pages (/set/<id>, /history, ...) load index.html, which then routes on the phone."""
+    if request.method == "GET" and not request.path.startswith("/api/") and "." not in request.path.rsplit("/", 1)[-1]:
+        return web_app()
+    return (jsonify({"error": "Not found"}), 404) if request.path.startswith("/api/") else e
+
+
+def auto_stop(now):
+    """Stops a set that was left recording (the phone went away). The set is kept like any other; the
+    phone's Stop finds it stopped and opens it."""
+    global active
+    if active is not None and now - active["start"] > MAX_SET:
+        s, active = active, None
+        s["stop"] = now
+        finish(s)
 
 
 @app.post("/api/samples")
@@ -215,6 +242,7 @@ def receive_samples():
                 if not samples or ms > samples[-1][0]:  # a resent batch is ignored
                     samples.append((ms, mm / 1000))
     device["last_seen"] = now
+    auto_stop(now)
 
     if active is None:
         return "ready"
@@ -265,6 +293,9 @@ def start_session():
 def stop_session(sid):
     global active
     if active is None or active["id"] != sid:
+        s = load_session(sid)
+        if s is not None and "stop" in s:  # stopped already: by the server after MAX_SET, or a retried Stop
+            return jsonify({"id": s["id"], "reps": s["reps"]})
         return jsonify({"error": "That session is not recording"}), 400
     s, active = active, None
     s["stop"] = time.time()

@@ -1,14 +1,14 @@
 # Bar Velocity Tracker
 
 A cord wrapped on an encoder spool is clipped to the bar. The ESP32 streams cord
-position to a Python server, which finds each rep and its velocity. The Vue web
-app records the set on your phone and renders the video with velocity on the side.
+position to a Python server, which finds each rep and its velocity. The app records
+the set on your phone and renders the video with velocity on the side. Android uses the
+native app; iPhone (or any browser) uses the same app as a web app served by the server.
 
 ```
 firmware/   ESP32 (PlatformIO): encoder -> WiFi -> server, OLED status
 server/     Flask: receives samples, finds reps, renders video (needs ffmpeg on PATH)
-web/        Vue + Vite: camera, record, rep table, render
-mobile/     React Native (Expo) Android app: record, history, trends
+mobile/     React Native (Expo) app: Android build, and the web build the server serves
 ```
 
 ## Wiring
@@ -66,17 +66,31 @@ python test_analysis.py
 python app.py
 ```
 
-## Web
+## Web app (iPhone)
+
+The same Expo app in `mobile/`, built for the browser. The server serves it at its own
+address (`https://vbt.whiteou7.id.vn`), so iPhone users need no App Store build.
 
 ```
-cd web
+cd mobile
 npm install
-npm run dev
+npm run build:web     # writes mobile/dist, which server/app.py serves at /
 ```
 
-Open the `https://<pc-ip>:5173` address Vite prints on your phone and accept the
-self-signed certificate warning (phones only allow the camera over https).
-Allow port 5002 and 5173 through Windows Firewall if the phone or ESP32 can't connect.
+No server restart is needed after a build; reload the page. On the iPhone, open the
+address in Safari, then Share > Add to Home Screen to open it full screen like an app.
+Camera access needs https, which the Cloudflare tunnel provides.
+
+What differs from the Android app:
+- Filming in the app uses the browser's recorder, up to 1080p with sound. For 4K, film with
+  the camera app: tap Own camera, Record, film, come back, Stop set, then Add video on the
+  set page. It lines up by the time the video was recorded; fine-tune with Sync.
+- The set keeps recording on the server while you are in the camera app. A set left running
+  stops by itself after 15 minutes.
+- Saving to Photos goes through the share sheet (Save Video).
+- No Bluetooth in browsers: set the tracker's WiFi from its setup hotspot (VBT-Tracker-XXXX).
+
+`npm run web` in `mobile/` runs a dev server on http://localhost:8081 (set the server URL in Settings).
 
 ## Mobile
 

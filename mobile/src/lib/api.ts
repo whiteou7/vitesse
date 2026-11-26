@@ -31,7 +31,7 @@ export const baseUrl = () => base
 
 // Absolute URLs for the video player and for chunked uploads. `version` (the file's name) makes a new cut a new URL.
 export const videoUrl = (id: string, version?: string) => `${base}/api/sessions/${id}/video${version ? `?v=${encodeURIComponent(version)}` : ''}`
-export const chunkUrl = (id: string, offset: number, total: number) => `${base}/api/sessions/${id}/video/upload?offset=${offset}&total=${total}&ext=.mp4`
+export const chunkUrl = (id: string, offset: number, total: number, ext = '.mp4') => `${base}/api/sessions/${id}/video/upload?offset=${offset}&total=${total}&ext=${ext}`
 export const renderedUrl = (id: string) => `${base}/api/sessions/${id}/rendered.mp4`
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {

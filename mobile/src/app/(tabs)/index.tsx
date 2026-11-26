@@ -1,21 +1,22 @@
-import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
-import * as Gallery from 'expo-media-library/legacy'
 import { useFocusEffect, useRouter } from 'expo-router'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getStatus, startSet, stopSet } from '../../lib/api'
 import { toKg, useSettings } from '../../lib/settings'
 import { fullReps } from '../../lib/metrics'
 import { theme as t } from '../../lib/theme'
 import { addPending, pendingUri, uploadPending } from '../../lib/uploads'
+import { autoSave, prepareGallery, saveToGallery } from '../../lib/gallery'
+import { Camera, type CameraHandle } from '../../components/Camera'
 import { Button, Chip, ErrorCard, Field, fmt, InfoButton } from '../../components/ui'
 import { LiftPicker } from '../../components/LiftPicker'
 
 const { Orientation: O, OrientationLock: L } = ScreenOrientation
 // The exact lock for the way the phone is held now, so the picture can't flip mid-set.
+const web = Platform.OS === 'web' // a browser can't lock the screen's rotation: the phone's own rotation picks the shape
 const exactLock = (o: ScreenOrientation.Orientation) =>
   o === O.LANDSCAPE_LEFT ? L.LANDSCAPE_LEFT : o === O.LANDSCAPE_RIGHT ? L.LANDSCAPE_RIGHT : L.PORTRAIT_UP
 
@@ -23,13 +24,11 @@ export default function Record() {
   const settings = useSettings()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const cam = useRef<CameraView>(null)
-  const [perm, askPerm] = useCameraPermissions()
-  const [mic, askMic] = useMicrophonePermissions()
+  const cam = useRef<CameraHandle>(null)
+  const [withSound, setWithSound] = useState(false)
   const [landscape, setLandscape] = useState(false)
   const [camKey, setCamKey] = useState(0) // remounting the camera picks up the new screen rotation for the video
   const [camReady, setCamReady] = useState(false)
-  const [camFail, setCamFail] = useState(false)
   const [lift, setLift] = useState('Squat')
   const [variation, setVariation] = useState('') // '' records the main lift itself
   const [learn, setLearn] = useState(true) // whether the set trains the lift's constants
@@ -46,11 +45,6 @@ export default function Record() {
   const recordingRef = useRef(false)
   recordingRef.current = recording
 
-  useEffect(() => {
-    if (!settings.camera || !perm) return
-    if (!perm.granted && perm.canAskAgain) askPerm()
-    else if (perm.granted && mic && !mic.granted && mic.canAskAgain) askMic()
-  }, [perm, mic, settings.camera])
   useFocusEffect(useCallback(() => (setFocused(true), () => (setFocused(false), setCamReady(false))), []))
 
   // Landscape is allowed on this screen only, and never changes while a set is recording.
@@ -63,6 +57,7 @@ export default function Record() {
     }, [landscape]),
   )
   useEffect(() => {
+    if (web) return
     const sub = ScreenOrientation.addOrientationChangeListener(() => {
       if (recordingRef.current) return
       setCamReady(false)
@@ -77,11 +72,12 @@ export default function Record() {
     const sub = AppState.addEventListener('change', (s) => setFg(s === 'active'))
     return () => sub.remove()
   }, [])
+  // A browser drops the wake lock whenever the page is hidden, so it is taken again on return (fg).
   useEffect(() => {
-    if (!recording) return
+    if (!recording || !fg) return
     activateKeepAwakeAsync('record').catch(() => {})
-    return () => void deactivateKeepAwake('record')
-  }, [recording])
+    return () => void deactivateKeepAwake('record').catch(() => {})
+  }, [recording, fg])
 
   // One request at a time, 300 ms apart, only while visible.
   useEffect(() => {
@@ -110,8 +106,7 @@ export default function Record() {
     }
   }, [recording, focused, fg, settings.serverUrl])
 
-  const camOk = settings.camera && !!perm?.granted && camReady && !camFail
-  const withSound = !!mic?.granted
+  const camOk = settings.camera && camReady
 
   async function start() {
     setError('')
@@ -119,10 +114,10 @@ export default function Record() {
     setBusy(true)
     try {
       await getStatus() // unreachable server: fail before the camera starts recording
-      if (camOk && settings.saveToGallery) await Gallery.requestPermissionsAsync(true).catch(() => {}) // asked now, not mid-set
+      if (camOk && settings.saveToGallery && autoSave) await prepareGallery() // asked now, not mid-set
       const video = camOk
-        ? cam.current!.recordAsync({ maxDuration: 180 }).then(
-            (r) => r?.uri,
+        ? cam.current!.record().then(
+            (uri) => uri,
             () => (setNotice('Recording failed mid-set. The data is kept, without video.'), undefined),
           )
         : Promise.resolve(undefined)
@@ -130,7 +125,7 @@ export default function Record() {
       try {
         id = (await startSet({ exercise: variation || lift, learn, load_kg: load ? toKg(settings, parseFloat(load)) : null, offset: settings.offset })).id
       } catch (e) {
-        cam.current?.stopRecording()
+        cam.current?.stop()
         throw e
       }
       run.current = { id, video, stopped: false }
@@ -149,13 +144,13 @@ export default function Record() {
     try {
       let saved: Promise<unknown> = Promise.resolve()
       if (!r.stopped) {
-        cam.current?.stopRecording()
+        cam.current?.stop()
         const uri = await r.video
         if (uri) {
           await addPending(r.id, uri).catch(() => setNotice('Could not keep the video on the phone.'))
           const kept = pendingUri(r.id)
           // The full, uncut video goes to the gallery before the upload removes the phone's working copy.
-          if (kept && settings.saveToGallery) saved = saveToGallery(kept).catch(() => setNotice('Could not save the video to your gallery.'))
+          if (kept && settings.saveToGallery && autoSave) saved = saveToGallery(kept).catch(() => setNotice('Could not save the video to your gallery.'))
         }
         r.stopped = true
       }
@@ -177,22 +172,20 @@ export default function Record() {
   return (
     <View style={s.root}>
       {!settings.camera ? (
-        <Text style={s.placeholder}>Filming with your own camera. Record the set with your phone's camera app, then add the video on the set's page.</Text>
-      ) : !focused && !recording ? null : perm?.granted && !camFail ? (
-        <CameraView
+        <Text style={s.placeholder}>Filming with your own camera. Record the set with your phone's camera app, then add the video on the set's page.{web ? ' The set keeps recording while you are in the camera app, so come back here to tap Stop set.' : ''}</Text>
+      ) : !focused && !recording ? null : (
+        <Camera
           key={camKey}
           ref={cam}
           style={StyleSheet.absoluteFill}
-          mode="video"
-          mute={!withSound}
-          facing="back"
-          videoQuality={settings.videoQuality}
-          videoBitrate={settings.videoBitrate * 1_000_000}
-          onCameraReady={() => setCamReady(true)}
-          onMountError={() => setCamFail(true)}
+          quality={settings.videoQuality}
+          bitrate={settings.videoBitrate}
+          onReady={() => setCamReady(true)}
+          onSound={setWithSound}
+          unavailable={(why) => (
+            <Text style={s.placeholder}>{why === 'failed' ? 'The camera is not available.' : 'Camera access is off. Allow it in your phone settings to film here.'} Sets still record bar speed.</Text>
+          )}
         />
-      ) : (
-        <Text style={s.placeholder}>{perm?.granted ? 'The camera is not available.' : 'Camera access is off. Allow it in your phone settings to film here.'} Sets still record bar speed.</Text>
       )}
       <ScrollView style={StyleSheet.absoluteFill} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.overlay, { paddingTop: insets.top + 12, paddingBottom: 16 }]}>
         {/* Status and camera mode at the top, the rest at the bottom, so the camera view stays clear. */}
@@ -205,7 +198,7 @@ export default function Record() {
             </Text>
           </View>
           <View style={s.row}>
-            {!recording && settings.camera && (
+            {!recording && settings.camera && !web && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={landscape ? 'Switch to portrait' : 'Switch to landscape'}
@@ -276,7 +269,3 @@ const s = StyleSheet.create({
   toggle: { minHeight: 48, justifyContent: 'center', paddingVertical: 8 },
 })
 
-async function saveToGallery(uri: string) {
-  if (!(await Gallery.requestPermissionsAsync(true)).granted) throw new Error('Gallery permission denied')
-  await Gallery.createAssetAsync(uri)
-}

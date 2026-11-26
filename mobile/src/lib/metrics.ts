@@ -72,6 +72,10 @@ export const kgToLb = (kg: number) => kg * 2.2046226218
 
 // A gallery video's stamp (MediaStore DATE_TAKEN) is when recording stopped on some phones (Google Camera on a Pixel)
 // and when it started on others. Whichever reading covers the given span more wins; a tie goes to the stop reading.
+// What a picked video is placed against: the reps with 10 s either side (else the whole set), in server time.
+export const repSpan = (set: { start: number; stop?: number; reps: { start: number; end: number }[] }): [number, number] =>
+  set.reps.length ? [set.start + set.reps[0].start - 10, set.start + set.reps[set.reps.length - 1].end + 10] : [set.start, set.stop ?? set.start]
+
 export function placeVideo(stamp: number, duration: number, from: number, to: number) {
   const covered = (start: number) => Math.min(start + duration, to) - Math.max(start, from)
   return covered(stamp - duration) >= covered(stamp)

@@ -29,6 +29,7 @@
       ["react-native-ble-plx", { "neverForLocation": true }],
       ["expo-build-properties", { "android": { "usesCleartextTraffic": true, "buildArchs": ["arm64-v8a", "x86_64"] } }]
     ],
+    "web": { "output": "single", "bundler": "metro", "name": "Bar Velocity Tracker", "shortName": "VBT", "themeColor": "#16171c", "backgroundColor": "#0d0e11" },
     "experiments": { "typedRoutes": true }
   }
 }
