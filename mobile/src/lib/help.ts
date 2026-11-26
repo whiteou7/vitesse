@@ -20,8 +20,8 @@ export const HELP: Record<HelpTopic, Help> = {
     title: 'Planning your load',
     items: [
       { heading: 'What it does', text: 'Suggests the weight for your main set based on your last warmup set.' },
-      { heading: 'Last warmup', text: 'Enter the weight, the reps you did and how hard it felt (RPE 1 to 10, where 10 means no reps left).' },
-      { heading: 'Main set', text: 'Enter the reps you plan to do and how hard you want the set to feel.' },
+      { heading: 'Have', text: 'A set you just did, usually your last warmup: the weight, the reps and how hard it felt (RPE 1 to 10, where 10 means no reps left). Your estimated max (e1RM) shows once it is filled in.' },
+      { heading: 'Want', text: 'The reps you plan to do and how hard you want the set to feel.' },
       { heading: 'Tip', text: 'A warmup that felt RPE 6 or harder gives the best suggestion. The more sets you log, the better it fits you.' },
     ],
   },
