@@ -13,7 +13,7 @@ export const HELP: Record<HelpTopic, Help> = {
       { heading: 'Film the set', text: 'Prop the phone up so the whole bar path is in view. Tap Rotate to film in landscape. The video records with sound and a copy is saved to your gallery when you stop.' },
       { heading: 'Record and stop', text: 'Tap Record, do your reps, then tap Stop set. Live speed shows while you lift, and the set opens when you stop.' },
       { heading: 'Learning on or off', text: 'With learning on, the set helps personalise your effort (RPE) and max estimates. Turn it off for a bad or unusual set.' },
-      { heading: 'Own camera', text: 'Tap "Film in app" to switch to your own camera. Then only the tracker records, and you add the video on the set page afterwards.' },
+      { heading: 'Camera off', text: 'Tap "Camera on" to turn it off and film with your phone\'s camera app. Then only the tracker records, and you add the video on the set page afterwards.' },
     ],
   },
   load: {
@@ -73,7 +73,7 @@ export const HELP: Record<HelpTopic, Help> = {
 const WEB: Partial<Record<HelpTopic, Record<string, { heading: string; text: string } | null>>> = {
   record: {
     'Film the set': { heading: 'Film the set', text: 'Prop the phone up so the whole bar path is in view. Turn the phone sideways to film in landscape. The video records with sound. Save it to Photos from the set page.' },
-    'Own camera': { heading: 'Own camera', text: 'Tap "Film in app" to switch to your own camera. Tap Record, then film the set in your camera app. The tracker keeps recording while you are away. Come back, tap Stop set, then add the video on the set page. It lines up by the time it was recorded.' },
+    'Camera off': { heading: 'Camera off', text: 'Tap "Camera on" to turn it off and film with your phone\'s camera app. Tap Record, then film the set in your camera app. The tracker keeps recording while you are away. Come back, tap Stop set, then add the video on the set page. It lines up by the time it was recorded.' },
   },
   settings: {
     'Tracker WiFi': { heading: 'Tracker WiFi', text: 'The browser can\'t use Bluetooth, so set the tracker\'s WiFi from its setup hotspot. Join the network VBT-Tracker-XXXX (name on the tracker\'s screen, no password) and the setup page opens, or go to 192.168.4.1. Save up to 5 networks there, such as home and the gym. The tracker joins the strongest saved network in range, and moves to another one if its network drops.' },

@@ -211,11 +211,11 @@ export default function Record() {
             {!recording && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityHint="Switches between filming in the app and with your own camera"
+                accessibilityHint="Turns the app's camera on or off. Off: film with your phone's camera app"
                 onPress={() => settings.update({ camera: !settings.camera })}
                 style={[s.panel, s.toggle]}
               >
-                <Text style={s.text}>{settings.camera ? 'Film in app' : 'Own camera'}</Text>
+                <Text style={s.text}>{settings.camera ? 'Camera on' : 'Camera off'}</Text>
               </Pressable>
             )}
             <InfoButton topic="record" />
