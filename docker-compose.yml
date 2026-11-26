@@ -1,0 +1,14 @@
+# The VBT server. `just start` (or `docker compose up -d --build`).
+# The Cloudflare tunnel (cloudflared.yml) still points vbt.whiteou7.id.vn at localhost:5002 on this machine.
+services:
+  server:
+    build: ./server
+    container_name: vbt-server
+    ports:
+      - "5002:5002"
+    environment:
+      TZ: Asia/Ho_Chi_Minh  # set ids are local time
+    volumes:
+      - ./server/data:/data      # vbt.db and the session videos; kept across rebuilds
+      - ./mobile:/mobile:ro      # the web app in mobile/dist; a new `npm run build:web` shows without a restart
+    restart: unless-stopped

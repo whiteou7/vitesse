@@ -59,12 +59,29 @@ Below that: `Searching WiFi`, `Joining <ssid>`, `Wrong password`, `No saved WiFi
 
 ## Server
 
+Runs in Docker (needs Docker Desktop and [just](https://github.com/casey/just)):
+
 ```
-cd server
-python -m pip install -r requirements.txt
-python test_analysis.py
-python app.py
+just start      # docker compose up -d --build, on port 5002
+just logs       # follow the log
+just stop
+just test       # server tests inside the image
 ```
+
+Sessions are in SQLite at `server/data/vbt.db`; each set's videos stay as files in
+`server/data/<set id>/`, and the database keeps their paths. `server/data` is mounted into the
+container, so it survives rebuilds. The Cloudflare tunnel still points at `localhost:5002`.
+
+The first start moves the old `server/data/<id>/session.json` files into the database: it copies
+them to `server/data/backup/json-<time>/`, checks every set reads back the same, then removes the
+originals. `just check` compares the database with that backup.
+
+Without Docker: `cd server && python -m pip install -r requirements.txt && python app.py`
+(needs ffmpeg on PATH).
+
+Other recipes: `just install` builds the Android app and installs it over USB, `just flash <env>`
+flashes the firmware (`esp32`, `esp32_carrier`, `vbt_pcb`, `esp32c3`; default `esp32`),
+`just monitor <env>`, and `just web` builds the web app.
 
 ## Web app (iPhone)
 

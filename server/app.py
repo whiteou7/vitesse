@@ -1,22 +1,25 @@
 """Flask server: receives encoder samples from the ESP32 and videos from the app, and serves the web app."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import threading
 import time
 from collections import deque
+from contextlib import closing
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 from flask_cors import CORS
 
 from analysis import find_reps, velocity
+import store
 from render import NO_WINDOW, render
 
-DATA = Path(__file__).parent / "data"
-WEB = Path(__file__).parent.parent / "mobile" / "dist"  # the app's web build (cd mobile && npm run build:web), served at /
+DATA = Path(os.environ.get("VBT_DATA", Path(__file__).parent / "data"))  # vbt.db and a folder of videos per session
+WEB = Path(os.environ.get("VBT_WEB", Path(__file__).parent.parent / "mobile" / "dist"))  # the app's web build (cd mobile && npm run build:web), served at /
 STOP_WAIT = 3  # s, how long Stop waits for samples still on their way from the ESP32
 LIVE_SETTLE = 0.3  # s, the bar must stay below a rep's top this long before /api/status reports the rep
 CHUNK_MAX = 95_000_000  # bytes per upload request, Cloudflare refuses request bodies over 100 MB
@@ -56,16 +59,27 @@ def session_dir(sid):
     return DATA / sid
 
 
+class db:
+    """`with db() as con:` commits at the end and closes the connection."""
+    def __enter__(self):
+        self.con = store.connect(DATA)
+        return self.con.__enter__()
+
+    def __exit__(self, *exc):
+        with closing(self.con):
+            return self.con.__exit__(*exc)
+
+
 def load_session(sid):
-    path = session_dir(sid) / "session.json"
-    if not path.exists():
-        return None
-    return json.loads(path.read_text())
+    session_dir(sid)  # checks the id
+    with db() as con:
+        return store.load(con, sid)
 
 
 def save_session(s):
-    session_dir(s["id"]).mkdir(parents=True, exist_ok=True)
-    (session_dir(s["id"]) / "session.json").write_text(json.dumps(s))
+    session_dir(s["id"]).mkdir(parents=True, exist_ok=True)  # its videos go here
+    with db() as con:
+        store.save(con, s)
 
 
 def window(start, stop):
@@ -451,8 +465,8 @@ def public(s):
 
 @app.get("/api/sessions")
 def list_sessions():
-    paths = sorted(DATA.glob("*/session.json"), reverse=True) if DATA.exists() else []
-    return jsonify([public(s) for s in (load_session(p.parent.name) for p in paths) if s])
+    with db() as con:
+        return jsonify([public(s) for s in store.load_all(con)])
 
 
 @app.get("/api/sessions/<sid>")
@@ -492,16 +506,22 @@ def delete_session(sid):
         return jsonify({"error": "That set is rendering, delete it once the render is done"}), 409
     if load_session(sid) is None:
         abort(404)
-    (session_dir(sid) / "session.json").unlink()  # the set is gone from here on
+    with db() as con:
+        store.delete(con, sid)  # the set is gone from here on
     sweep_deleted()
     return jsonify({"id": sid})
 
 
 def sweep_deleted():
-    """Removes what deleted sets left behind. On Windows a video that is still streaming to a
+    """Removes the video folders of deleted sets. On Windows a video that is still streaming to a
     player is locked, so its folder may only go on a later sweep."""
+    with db() as con:
+        if not store.migrated(con):  # old session.json files not in the database yet: every folder would look deleted
+            return
+        keep = store.ids(con)
     for d in DATA.glob("*") if DATA.exists() else []:
-        if d.is_dir() and re.fullmatch(r"\d{8}-\d{6}", d.name) and not (d / "session.json").exists() and not (active and active["id"] == d.name):
+        if (d.is_dir() and re.fullmatch(r"\d{8}-\d{6}", d.name) and d.name not in keep and not (d / "session.json").exists()
+                and not (active and active["id"] == d.name)):
             shutil.rmtree(d, ignore_errors=True)
 
 
@@ -558,6 +578,7 @@ def rendered_video(sid):
 
 
 if __name__ == "__main__":
+    store.migrate(DATA)  # once: the old session.json files into the database
     sweep_deleted()
     print("VBT server -> http://0.0.0.0:5002")
     app.run(host="0.0.0.0", port=5002, threaded=True)

@@ -11,6 +11,7 @@ import numpy as np
 import app as server
 
 server.DATA = Path(tempfile.mkdtemp())
+server.store.migrate(server.DATA, log=lambda m: None)  # an empty folder: nothing to move, marks the database migrated
 client = server.app.test_client()
 
 
@@ -138,6 +139,7 @@ again = client.post(f"/api/sessions/{live['id']}/stop")  # a retried Stop finds 
 assert again.status_code == 200 and again.get_json()["id"] == live["id"]
 assert client.post("/api/sessions/20000101-000000/stop").status_code == 400
 assert client.delete(S).status_code == 200 and client.get(S).status_code == 404
+assert not server.session_dir(sid).exists()  # its folder is swept
 assert client.delete(S).status_code == 404
 assert [x["id"] for x in client.get("/api/sessions").get_json()] == [live["id"]]
 

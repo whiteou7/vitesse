@@ -1,6 +1,5 @@
 """Run: python test_trim.py (needs ffmpeg). Trimming keeps 10 s around the reps, without re-encoding."""
 
-import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -18,7 +17,7 @@ subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x
 rep = {"start": 15.0, "end": 16.0, "rom": 0.5, "mean_velocity": 0.5, "peak_velocity": 0.8, "partial": False}
 samples = [[i / 10, 0.0] for i in range(400)]  # every 0.1 s of the 40 s set
 s = {"id": sid, "start": 0, "stop": 40, "offset": 1.5, "samples": samples, "reps": [rep, {**rep, "start": 18.0, "end": 19.2}]}
-(d / "session.json").write_text(json.dumps(s))
+server.save_session(s)
 real_finish = server.finish
 server.finish = lambda s: server.save_session(s)  # no live samples here, keep the reps above
 
@@ -50,7 +49,7 @@ assert cut and cut == orig[orig.index(cut[0]):][:len(cut)]  # the same frames, b
 ts = [p[0] for p in got["samples"]]
 assert abs(ts[0] - 4.5) < 1e-9 and abs(ts[-1] - 29.2) < 1e-9, (ts[0], ts[-1])
 assert "samples_full" not in got and "samples_full" not in client.get("/api/sessions").get_json()[0]
-assert len(json.loads((d / "session.json").read_text())["samples_full"]) == 400  # kept for re-trims
+assert len(server.load_session(sid)["samples_full"]) == 400  # kept for re-trims
 
 # a small sync nudge keeps the cut, a big one cuts again from the original
 first = got["video"]
@@ -67,7 +66,7 @@ assert abs(ts[0] - 10.0) < 1e-9 and abs(ts[-1] - 29.2) < 1e-9, (ts[0], ts[-1])  
 assert client.delete(f"/api/sessions/{sid}/video").status_code == 200
 ts = [p[0] for p in client.get(f"/api/sessions/{sid}").get_json()["samples"]]
 assert abs(ts[0] - 5.0) < 1e-9 and abs(ts[-1] - 29.2) < 0.05, (ts[0], ts[-1])
-assert len(json.loads((d / "session.json").read_text())["samples_full"]) == 400  # kept for a later video
+assert len(server.load_session(sid)["samples_full"]) == 400  # kept for a later video
 
 # a set recorded without video is cut the same way when it stops
 server.window = lambda a, b: samples
