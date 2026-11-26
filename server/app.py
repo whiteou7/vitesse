@@ -46,6 +46,7 @@ FIELDS = {  # editable session fields -> check on the value
     "offset": lambda v: num(v, -600, 600),  # a phone's own camera can start well before the set
     "excluded": lambda v: isinstance(v, list) and all(type(i) is int for i in v),
     "learn": lambda v: type(v) is bool,  # false: the set stays out of the lifter's learned constants
+    "rotate": lambda v: v in (0, 90, 180, 270) and type(v) is int,  # degrees counterclockwise to turn an in-app recording
 }
 
 
@@ -336,6 +337,39 @@ def sweep_files(s):
                 pass
 
 
+def rotation(path):
+    """How far the player turns the video now, degrees counterclockwise."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-of", "json",
+         "-show_entries", "stream_tags=rotate:stream_side_data=rotation", str(path)],
+        capture_output=True, text=True, timeout=30, check=True, **NO_WINDOW).stdout
+    st = json.loads(out)["streams"][0]
+    side = [d["rotation"] for d in st.get("side_data_list", []) if "rotation" in d]
+    return int(float(side[0])) if side else -int(float(st.get("tags", {}).get("rotate", 0)))  # the old tag counts clockwise
+
+
+def rotate_video(d, name, by):
+    """A copy of video `name` turned `by` degrees counterclockwise, for a set filmed in landscape while the app
+    stayed upright. MP4/MOV only change the rotation the player applies (no re-encode); WebM has no such field,
+    so it is re-encoded to MP4. Returns the new file's name, or `name` when it can't be turned."""
+    src = d / name
+    mp4 = src.suffix.lower() in (".mp4", ".mov", ".m4v")
+    out = d / f"full-{time.time_ns()}{src.suffix if mp4 else '.mp4'}"
+    try:
+        if mp4:
+            cmd = ["ffmpeg", "-v", "error", "-y", "-display_rotation:v:0", str((rotation(src) + by) % 360), "-i", str(src),
+                   "-map", "0", "-map_metadata", "0", "-c", "copy", "-movflags", "+faststart", str(out)]
+        else:
+            turn = {90: "transpose=2", 180: "hflip,vflip", 270: "transpose=1"}[by]
+            cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", turn, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                   "-c:a", "aac", "-movflags", "+faststart", str(out)]
+        subprocess.run(cmd, capture_output=True, timeout=1800, check=True, **NO_WINDOW)
+    except Exception:
+        out.unlink(missing_ok=True)
+        return name
+    return out.name
+
+
 def attach_video(s, name):
     """The untrimmed original `name` is in the session's folder: point the session at it and trim."""
     for k in VIDEO_KEYS:
@@ -345,6 +379,8 @@ def attach_video(s, name):
     except OSError:
         pass
     restore_samples(s)
+    if s.get("rotate"):
+        name = rotate_video(session_dir(s["id"]), name, s["rotate"])
     s["video"] = s["video_full"] = name
     finish(s)  # anything that arrived after Stop during a long dropout gets counted here
     trim(s)
