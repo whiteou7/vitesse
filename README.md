@@ -114,7 +114,9 @@ What differs from the Android app:
 Android app (Expo, React Native) in `mobile/`. It talks to the same server, set the
 server URL in its Settings.
 
-Needs Node, JDK 17+ and the Android SDK with `ANDROID_HOME` set.
+Needs Node, JDK 17+ and the Android SDK. `just install` finds the SDK at `E:\Android\Sdk`
+on Windows (`~/Android/Sdk` elsewhere) unless `ANDROID_HOME` is set; for the manual steps
+below, set `ANDROID_HOME` yourself.
 
 ```
 cd mobile

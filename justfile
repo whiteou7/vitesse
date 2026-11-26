@@ -1,5 +1,8 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
+# Gradle needs the SDK; default to where it lives on this PC when ANDROID_HOME isn't set
+export ANDROID_HOME := env("ANDROID_HOME", if os_family() == "windows" { "E:/Android/Sdk" } else { home_directory() / "Android" / "Sdk" })
+
 # List the recipes
 default:
     @just --list
@@ -18,7 +21,7 @@ logs:
 
 # Build the Android app and install it on the phone connected over USB (USB debugging on)
 install: _prebuild _apk
-    adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
+    & "{{ANDROID_HOME}}/platform-tools/adb" install -r mobile/android/app/build/outputs/apk/release/app-release.apk
 
 [working-directory: 'mobile']
 _prebuild:
