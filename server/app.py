@@ -463,6 +463,34 @@ def public(s):
             "video_offset": video_offset(s)}
 
 
+def lifts_ok(v):
+    """{"customExercises": [name], "variations": {lift: [{"name": str, "learn": bool}]}}, names up to 40 characters."""
+    name = lambda n: isinstance(n, str) and 0 < len(n) <= 40
+    return (isinstance(v, dict) and set(v) == {"customExercises", "variations"}
+            and isinstance(v["customExercises"], list) and len(v["customExercises"]) <= 100 and all(map(name, v["customExercises"]))
+            and isinstance(v["variations"], dict) and len(v["variations"]) <= 100
+            and all(name(k) and isinstance(vs, list) and len(vs) <= 100
+                    and all(isinstance(x, dict) and set(x) == {"name", "learn"} and name(x["name"]) and type(x["learn"]) is bool for x in vs)
+                    for k, vs in v["variations"].items()))
+
+
+@app.get("/api/lifts")
+def get_lifts():
+    """The lifter's own lifts and variations, shared by the Android app and the web app. null until one sends them."""
+    with db() as con:
+        return jsonify(store.get_meta(con, "lifts"))
+
+
+@app.put("/api/lifts")
+def put_lifts():
+    body = request.get_json(silent=True)
+    if not lifts_ok(body):
+        return jsonify({"error": "Bad lifts"}), 400
+    with db() as con:
+        store.set_meta(con, "lifts", body)
+    return jsonify(body)
+
+
 @app.get("/api/sessions")
 def list_sessions():
     with db() as con:

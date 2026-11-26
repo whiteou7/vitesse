@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Platform } from 'react-native'
-import { setBaseUrl } from './api'
+import { AppState, Platform } from 'react-native'
+import { getLifts, putLifts, setBaseUrl, type Lifts } from './api'
 import { kgToLb } from './metrics'
 import type { WifiNetwork } from './wifiCreds'
 
@@ -58,15 +58,42 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         setS(v)
       })
   }, [])
+  // Lifts and variations come from the server, which every device shares. The first device to reach a server
+  // that has none sends its own.
+  const url = s?.serverUrl
+  useEffect(() => {
+    if (!url) return
+    const pull = () =>
+      getLifts()
+        .then((remote) =>
+          setS((cur) => {
+            if (!cur) return cur
+            if (!remote) {
+              if (cur.customExercises.length || Object.keys(cur.variations).length) putLifts(liftsOf(cur)).catch(() => {})
+              return cur
+            }
+            const next = { ...cur, ...liftsOf(remote) }
+            AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {})
+            return next
+          }),
+        )
+        .catch(() => {}) // offline: keep this device's copy
+    pull()
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && pull())
+    return () => sub.remove()
+  }, [url])
   if (!s) return null
   const update = (patch: Partial<Settings>) => {
     const next = { ...s, ...patch }
     if (patch.serverUrl !== undefined) setBaseUrl(next.serverUrl)
     setS(next)
     AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {})
+    if (patch.customExercises || patch.variations) putLifts(liftsOf(next)).catch(() => {})
   }
   return <SettingsContext.Provider value={{ ...s, update }}>{children}</SettingsContext.Provider>
 }
+
+const liftsOf = (x: Lifts): Lifts => ({ customExercises: x.customExercises ?? [], variations: x.variations ?? {} })
 
 export const mainLifts = (s: Settings) => [...EXERCISES, ...s.customExercises]
 

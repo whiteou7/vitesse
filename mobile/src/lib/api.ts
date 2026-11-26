@@ -66,3 +66,8 @@ export const uploadState = (id: string) => api<{ received: number; total: number
 // layout: 'panel' = velocity panel beside the video, 'box' = box in the video's bottom-right corner.
 export const renderSet = (id: string, load = '', layout: 'panel' | 'box' = 'panel') =>
   send<{ state: string }>('POST', `/sessions/${id}/render`, { load, layout, background: true })
+
+// The lifter's own lifts and variations, kept on the server so the Android app and the web app share them.
+export type Lifts = { customExercises: string[]; variations: Record<string, { name: string; learn: boolean }[]> }
+export const getLifts = () => api<Lifts | null>('/lifts')
+export const putLifts = (lifts: Lifts) => send<Lifts>('PUT', '/lifts', lifts)

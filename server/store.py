@@ -186,3 +186,12 @@ if __name__ == "__main__":
     else:
         migrate(data)
         print(check(data))
+
+
+def get_meta(con, key):
+    r = con.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return json.loads(r["value"]) if r else None
+
+
+def set_meta(con, key, value):
+    con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))

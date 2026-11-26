@@ -166,6 +166,16 @@ assert client.get("/manifest.json").data == b"{}"
 assert client.get("/_expo/missing.js").status_code == 404
 assert client.get("/api/nope").status_code == 404 and client.get("/api/nope").get_json()["error"]
 
+# lifts and variations shared between devices
+assert client.get("/api/lifts").get_json() is None
+lifts = {"customExercises": ["Front squat"], "variations": {"Bench": [{"name": "Spoto bench", "learn": True}]}}
+assert client.put("/api/lifts", json=lifts).get_json() == lifts
+assert client.get("/api/lifts").get_json() == lifts
+for bad in [{}, {"customExercises": [], "variations": []}, {"customExercises": ["x" * 41], "variations": {}},
+            {"customExercises": [], "variations": {"Bench": [{"name": "a", "learn": 1}]}}, {"customExercises": [], "variations": {"Bench": [{"name": "a"}]}}]:
+    assert client.put("/api/lifts", json=bad).status_code == 400, bad
+assert client.get("/api/lifts").get_json() == lifts
+
 send([[5, 0.0]])  # rebooted device: millis() went backwards
 assert len(server.samples) == 1
 print("ok")
