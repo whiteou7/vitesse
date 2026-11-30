@@ -27,10 +27,14 @@
         overflow: hidden;
         overscroll-behavior: none;
       }
+      /* Keep the app clear of the notch / Dynamic Island and home bar in the home-screen app.
+         The safe-area library then measures the root below the island and reports 0, so nothing pads twice. */
       #root {
         display: flex;
         height: 100%;
         flex: 1;
+        box-sizing: border-box;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       }
     </style>
   </head>
