@@ -45,7 +45,7 @@
     "start": "expo start",
     "android": "expo run:android",
     "lint": "expo lint",
-    "test": "node --test src/lib/metrics.test.ts src/lib/wifiCreds.test.ts src/lib/videoTime.test.ts",
+    "test": "node --test src/lib/metrics.test.ts src/lib/insights.test.ts src/lib/wifiCreds.test.ts src/lib/videoTime.test.ts",
     "web": "expo start --web",
     "build:web": "expo export --platform web"
   },

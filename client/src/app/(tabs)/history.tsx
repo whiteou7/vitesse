@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import { RefreshControl, SectionList, Text, View } from 'react-native'
 import type { SetSummary } from '../../services/api'
 import { historyEstimates } from '../../lib/estimates'
+import { todayInsights } from '../../lib/insights'
 import { useSettings, withLifts } from '../../lib/settings'
 import { theme as t } from '../../lib/theme'
 import { SetRow } from '../../components/history/SetRow'
+import { TodayInsightCard } from '../../components/history/TodayInsightCard'
 import { ErrorCard, LiftPicker } from '../../components/ui'
 import { useSets } from '../../hooks/useSets'
 
@@ -15,8 +17,14 @@ export default function History() {
   const { sets, error, refreshing, reload } = useSets()
   const [filter, setFilter] = useState({ lift: '', variation: '' }) // lift '' shows every set
 
-  const lifts = [...new Set(withLifts(settings, sets).map((s) => s.lift).filter(Boolean))] as string[] // old sets' lifts not in Settings too
+  const tagged = useMemo(() => withLifts(settings, sets), [sets, settings.variations, settings.customExercises]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lifts = [...new Set(tagged.map((s) => s.lift).filter(Boolean))] as string[] // old sets' lifts not in Settings too
   const estimates = useMemo(() => historyEstimates(settings, sets), [sets, settings.variations, settings.customExercises]) // eslint-disable-line react-hooks/exhaustive-deps
+  const insights = useMemo(() => todayInsights(tagged), [tagged])
+  const visibleInsights = useMemo(
+    () => (filter.lift ? insights.filter((i) => i.exercise === (filter.variation || filter.lift)) : insights),
+    [insights, filter],
+  )
   const sections = useMemo(() => {
     const byDay = new Map<string, SetSummary[]>()
     for (const s of sets) {
@@ -36,6 +44,7 @@ export default function History() {
       <SectionList
         sections={sections}
         keyExtractor={(s) => s.id}
+        ListHeaderComponent={visibleInsights.length ? <View style={{ paddingTop: 4, paddingBottom: 8 }}><TodayInsightCard insights={visibleInsights} /></View> : undefined}
         renderItem={({ item }) => <SetRow set={item} est={estimates.get(item.id)} />}
         renderSectionHeader={({ section }) => <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', paddingTop: 12, paddingBottom: 6 }}>{section.title}</Text>}
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}

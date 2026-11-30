@@ -38,6 +38,7 @@ export const HELP: Record<HelpTopic, Help> = {
     title: 'Your history',
     items: [
       { heading: 'Your sets', text: 'Every recorded set, newest first and grouped by day. Tap a set to see its reps, video and graph.' },
+      { heading: "Today's insight", text: 'When you have sets today, compares your estimated max and bar speed against your recent sessions for that lift, and watches for speed drop across sets and reps.' },
       { heading: 'Filter', text: 'Pick a lift at the top to see only its sets.' },
       { heading: 'Numbers', text: 'Last rep is the average speed of the final rep. RPE is how hard the set was (est means estimated from bar speed). Est. 1RM is your estimated one rep max.' },
       { heading: 'Refresh', text: 'Pull down to refresh the list.' },

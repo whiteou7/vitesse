@@ -8,6 +8,7 @@ export const theme = {
   accent: '#5aa9a3',
   accentText: '#0d0e11',
   warn: '#d4a853',
+  warnBg: 'rgba(212,168,83,0.10)',
   danger: '#cf7a7a',
   dangerBg: 'rgba(207,122,122,0.08)',
   radius: 3,
