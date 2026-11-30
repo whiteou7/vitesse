@@ -52,7 +52,11 @@ bool displayOk = false;
 QueueHandle_t samples;
 String serverText;   // the server's last reply, shown big once it answers
 String serverError;  // set when the server answers with an error code
-bool serverOk = false;
+bool serverOk = false;  // the last POST got a 200
+uint32_t serverOkAt = 0;  // when it last did, 0 = not since joining WiFi
+// One failed POST is common (a dropped keep-alive connection is retried on the next send), so
+// the screen only switches to "Connecting to server" or the error after this long without a 200.
+#define SERVER_GRACE_MS 3000
 String pendingBody;
 Preferences prefs;
 bool configMode = false;   // setup is open: BLE and the hotspot are both on
@@ -175,6 +179,7 @@ void setWifiState(WifiState st) {
 
 void startScan() {
   serverOk = false;
+  serverOkAt = 0;
   if (!netCount) return setWifiState(WIFI_NONE);
   WiFi.disconnect();
   WiFi.scanNetworks(true);
@@ -319,7 +324,8 @@ void sendSamples() {
   int code = http.POST(pendingBody);
   if (code > 0) pendingBody = "";  // negative codes mean it never reached the server
   serverOk = code == 200;
-  if (serverOk) serverText = http.getString();
+  if (serverOk) serverText = http.getString(), serverOkAt = millis();
+  else Serial.printf("POST failed: %d %s\n", code, http.errorToString(code).c_str());
   serverError = code > 0 && !serverOk ? "Server\nerror " + String(code) : "";
   http.end();
 }
@@ -371,7 +377,8 @@ String statusText() {
     case WIFI_BAD_PASSWORD: return "Wrong\npassword\n" + nets[joining].ssid;
     case WIFI_UP: break;
   }
-  if (!serverOk) return serverError.isEmpty() ? "Connecting\nto server" : serverError;
+  bool recent = serverOkAt && millis() - serverOkAt < SERVER_GRACE_MS;
+  if (!serverOk && !recent) return serverError.isEmpty() ? "Connecting\nto server" : serverError;
   return "";
 }
 
