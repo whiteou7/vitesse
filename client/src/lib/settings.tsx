@@ -16,9 +16,12 @@ export type Settings = {
   variations: Record<string, Variation[]> // main lift -> its variations
   videoQuality: VideoQuality // in-app recording resolution
   videoBitrate: number // in-app recording bitrate, Mbps
-  saveToGallery: boolean // keep a copy of each in-app recording in the phone's gallery
+  saveToGallery: boolean // default for keeping the original of each in-app recording in the phone's gallery; the Record screen's file button changes it for the next set
   wifiNetworks: WifiNetwork[] // the list last sent to the tracker, so it can be edited and sent again
   hold: Hold // how the phone is held when filming in the app; the screen stays upright and the server turns the video
+  restMinutes: number // the rest timer's length
+  restAutoStart: boolean // start the rest timer when a set is stopped
+  videoSound: boolean // the set page's video plays with sound
 }
 export type Hold = 'portrait' | 'left' | 'right' // landscape: the phone's top to the left or right
 export type VideoQuality = '720p' | '1080p' | '2160p'
@@ -43,6 +46,9 @@ const DEFAULTS: Settings = {
   saveToGallery: true,
   wifiNetworks: [],
   hold: 'portrait',
+  restMinutes: 3,
+  restAutoStart: true,
+  videoSound: true,
 }
 const KEY = 'settings'
 

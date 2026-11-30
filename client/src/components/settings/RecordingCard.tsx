@@ -3,7 +3,7 @@ import { useSettings, VIDEO_BITRATES, VIDEO_QUALITIES } from '../../lib/settings
 import { theme as t } from '../../lib/theme'
 import { Card, CardTitle, Chip } from '../ui'
 
-// Video resolution and bitrate, and (in the app) whether each video is also saved to the gallery.
+// Video resolution and bitrate, and (in the app) whether the original of each video is saved to the gallery by default.
 export function RecordingCard() {
   const s = useSettings()
   return (
@@ -17,7 +17,7 @@ export function RecordingCard() {
       </View>
       {Platform.OS !== 'web' && ( // a browser can't save by itself; the set page has a Save video to Photos button
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={{ color: t.text, flex: 1 }}>Save a copy of each video to the gallery</Text>
+        <Text style={{ color: t.text, flex: 1 }}>Save original video</Text>
         <Chip label={s.saveToGallery ? 'On' : 'Off'} selected={s.saveToGallery} onPress={() => s.update({ saveToGallery: !s.saveToGallery })} />
       </View>
       )}

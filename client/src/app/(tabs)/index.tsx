@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useRef, useState, type ComponentRef } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSettings } from '../../lib/settings'
@@ -28,6 +28,8 @@ export default function Record() {
   const [focused, setFocused] = useState(true)
   const fg = useAppActive()
   const kb = useKeyboardOverlap(root) // the panel moves up by this so the keyboard leaves the Record button visible
+  // Whether the next set's original video goes to the gallery. Starts from the setting and goes back to it after each set.
+  const [keepOriginal, setKeepOriginal] = useState(settings.saveToGallery)
 
   useFocusEffect(useCallback(() => (setFocused(true), () => (setFocused(false), setCamReady(false))), []))
 
@@ -37,8 +39,11 @@ export default function Record() {
     if (st.recording && st.session) rec.resume(st.session)
   })
   useKeepAwakeWhile(rec.recording && fg, 'record')
+  useEffect(() => {
+    if (!rec.recording) setKeepOriginal(settings.saveToGallery)
+  }, [rec.recording, settings.saveToGallery])
 
-  const start = () => rec.start({ exercise: setup.variation || setup.lift, learn: setup.learn, load: setup.load })
+  const start = () => rec.start({ exercise: setup.variation || setup.lift, learn: setup.learn, load: setup.load, keepOriginal })
 
   return (
     <View ref={root} style={s.root}>
@@ -61,7 +66,7 @@ export default function Record() {
         {/* Status and camera mode at the top, the rest at the bottom, so the camera view stays clear. */}
         <View style={[rs.row, { flexWrap: 'nowrap', justifyContent: 'space-between', marginBottom: 'auto' }]}>
           <TrackerStatus status={status} recording={rec.recording} />
-          <RecordToolbar recording={rec.recording} />
+          <RecordToolbar recording={rec.recording} keepOriginal={keepOriginal} onKeepOriginal={setKeepOriginal} />
         </View>
         {rec.recording && settings.camera && !withSound && <Text style={[rs.text, rs.panel]}>No sound: microphone access is off</Text>}
         {rec.recording && <LiveVelocity status={status} />}

@@ -28,7 +28,7 @@ export function SetDetailsCard({ set, load, rpe, onLoad, onRpe, save }: {
         onEndEditing={() => save({ load_kg: load && !isNaN(+load) ? toKg(settings, +load) : null })}
       />
       <Field
-        label={`RPE felt${rpe && felt >= 1 && felt <= 10 ? ` (${rpeRange(felt)})` : ' (how hard it felt, 1-10)'}`}
+        label={`RPE felt${rpe && felt >= 1 && felt <= 10 ? ` (${rpeRange(felt)})` : ' (1-10)'}`}
         value={rpe}
         keyboardType="decimal-pad"
         onChangeText={onRpe}

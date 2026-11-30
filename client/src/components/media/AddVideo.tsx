@@ -70,7 +70,7 @@ export function AddVideo({ set, busy, onAttach, onError }: AddVideoProps) {
                   {at.covered > 0 && <Text style={{ color: t.accent, fontSize: 12, fontWeight: '600' }}>Matches this set</Text>}
                 </View>
                 <Text style={{ color: edited ? t.danger : t.textMuted, fontSize: 12 }}>
-                  {a.filename} · {fmt(mb, 0)} MB{edited ? ' · edited copy, the original lines up better' : ''}
+                  {a.filename} · {fmt(mb, 0)} MB{edited ? ' · edited copy' : ''}
                 </Text>
               </Pressable>
             )

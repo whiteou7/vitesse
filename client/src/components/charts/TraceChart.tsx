@@ -9,12 +9,14 @@ const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300]
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
 
 // Velocity over time with rep bands (partial and excluded reps dimmed) and an optional playhead (s).
-// Pinch, or the + and - buttons, zoom the time axis; one finger drags along it while zoomed in.
-export function TraceChart({ samples, reps = [], excluded = [], playhead, height = 160 }: {
+// Pinch, or the + and - buttons, zoom the time axis; one finger drags along it while zoomed in. With onSeek, a tap
+// hands over the time (s) under the finger.
+export function TraceChart({ samples, reps = [], excluded = [], playhead, onSeek, height = 160 }: {
   samples: Sample[]
   reps?: Rep[]
   excluded?: number[]
   playhead?: number
+  onSeek?: (t: number) => void
   height?: number
 }) {
   const t0 = samples[0]?.t ?? 0
@@ -96,6 +98,12 @@ export function TraceChart({ samples, reps = [], excluded = [], playhead, height
   if (!samples.length) return null
   const span = win[1] - win[0]
   const isZoomed = span < full - 1e-6
+  // A tap, not a drag or a scroll: those take the touch away from the Pressable before it lifts.
+  const tap = (e: GestureResponderEvent) => {
+    const x = e.nativeEvent.pageX - box.current.x
+    const w = Math.max(box.current.w - PAD.l - PAD.r, 1)
+    onSeek?.(clamp(win[0] + ((x - PAD.l) / w) * span, t0, t1))
+  }
   // Only the samples in view (plus one either side) are drawn.
   const lo = Math.max(samples.findIndex((p) => p.t >= win[0]) - 1, 0)
   const hiIdx = samples.findIndex((p) => p.t > win[1])
@@ -107,30 +115,39 @@ export function TraceChart({ samples, reps = [], excluded = [], playhead, height
   return (
     <View style={{ gap: 6 }}>
       <View ref={view} collapsable={false} onLayout={() => view.current?.measure((_x, _y, w, _h, px) => (box.current = { x: px, w }))} {...pan.panHandlers}>
-        <Frame height={height} x={win} y={range([...samples.map((p) => p.v), 0])} mid={0}>
-          {(sx, sy) => (
-            <>
-              {reps.map((r, i) => (
-                <Rect
-                  key={i}
-                  x={sx(r.start)}
-                  y={PAD.t}
-                  width={Math.max(sx(r.end) - sx(r.start), 1)}
-                  height={height - PAD.t - PAD.b}
-                  fill={t.accent}
-                  opacity={excluded.includes(i) ? 0.04 : r.partial ? 0.08 : 0.18}
-                />
-              ))}
-              <Polyline points={shown.map((p) => `${sx(p.t)},${sy(p.v)}`).join(' ')} fill="none" stroke={t.accent} strokeWidth={1.5} />
-              {playhead !== undefined && (
-                <Line x1={sx(playhead)} x2={sx(playhead)} y1={PAD.t} y2={height - PAD.b} stroke={t.text} strokeWidth={1} />
-              )}
-              {ticks.map((v) => (
-                <SvgText key={v} x={sx(t0 + v)} y={height - 5} fill={t.textMuted} fontSize={10} textAnchor="middle">{`${+v.toFixed(1)}s`}</SvgText>
-              ))}
-            </>
-          )}
-        </Frame>
+        <Pressable
+          disabled={!onSeek}
+          accessibilityRole={onSeek ? 'button' : undefined}
+          accessibilityLabel="Speed graph"
+          accessibilityHint={onSeek ? 'Tap a point to move the video there' : undefined}
+          onPressIn={() => view.current?.measure((_x, _y, w, _h, px) => (box.current = { x: px, w }))}
+          onPress={tap}
+        >
+          <Frame height={height} x={win} y={range([...samples.map((p) => p.v), 0])} mid={0}>
+            {(sx, sy) => (
+              <>
+                {reps.map((r, i) => (
+                  <Rect
+                    key={i}
+                    x={sx(r.start)}
+                    y={PAD.t}
+                    width={Math.max(sx(r.end) - sx(r.start), 1)}
+                    height={height - PAD.t - PAD.b}
+                    fill={t.accent}
+                    opacity={excluded.includes(i) ? 0.04 : r.partial ? 0.08 : 0.18}
+                  />
+                ))}
+                <Polyline points={shown.map((p) => `${sx(p.t)},${sy(p.v)}`).join(' ')} fill="none" stroke={t.accent} strokeWidth={1.5} />
+                {playhead !== undefined && (
+                  <Line x1={sx(playhead)} x2={sx(playhead)} y1={PAD.t} y2={height - PAD.b} stroke={t.text} strokeWidth={1} />
+                )}
+                {ticks.map((v) => (
+                  <SvgText key={v} x={sx(t0 + v)} y={height - 5} fill={t.textMuted} fontSize={10} textAnchor="middle">{`${+v.toFixed(1)}s`}</SvgText>
+                ))}
+              </>
+            )}
+          </Frame>
+        </Pressable>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ flex: 1 }} />

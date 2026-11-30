@@ -20,6 +20,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Record', headerShown: false }} />
+      <Tabs.Screen name="timer" options={{ title: 'Timer', ...info('timer') }} />
       <Tabs.Screen name="load" options={{ title: 'Load', ...info('load') }} />
       <Tabs.Screen name="history" options={{ title: 'History', ...info('history') }} />
       <Tabs.Screen name="trends" options={{ title: 'Trends', ...info('trends') }} />

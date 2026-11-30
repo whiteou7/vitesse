@@ -7,6 +7,7 @@ export const theme = {
   textMuted: '#82869a',
   accent: '#5aa9a3',
   accentText: '#0d0e11',
+  warn: '#d4a853',
   danger: '#cf7a7a',
   dangerBg: 'rgba(207,122,122,0.08)',
   radius: 3,

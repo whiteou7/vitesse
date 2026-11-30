@@ -60,7 +60,7 @@ export default function SetScreen() {
   // sample time + offset = time in the untrimmed video. The server's copy is cut to the reps and starts at
   // trim_start of it; the phone's own copy is untrimmed; the render has the offset baked in.
   const shift = rendered ? 0 : local ? offset : offset - (set?.trim_start ?? 0)
-  const { player, sampleTime, seek } = useSetPlayer(source, shift)
+  const { player, sampleTime, seek } = useSetPlayer(source, shift, !settings.videoSound)
 
   const trace = useMemo(() => velocityTrace(set?.samples ?? []), [set?.samples])
   if (!set) return <View style={{ flex: 1, padding: 16 }}>{error ? <ErrorCard message={error} onRetry={refresh} /> : null}</View>
@@ -130,14 +130,23 @@ export default function SetScreen() {
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}>
       {error ? <ErrorCard message={error} /> : null}
 
-      {hasVideo && <SetVideo player={player} aspect={aspect} velocity={velocityAt(trace, sampleTime)} live={live} />}
+      {hasVideo && (
+        <SetVideo
+          player={player}
+          aspect={aspect}
+          velocity={velocityAt(trace, sampleTime)}
+          live={live}
+          sound={settings.videoSound}
+          onSound={(videoSound) => settings.update({ videoSound })}
+        />
+      )}
       {upload.state !== 'none' && <UploadCard upload={upload} onRetry={() => uploadPending(id, () => {})} />}
 
       {!hasVideo && upload.state === 'none' && <AddVideo set={set} busy={busy === 'attach'} onAttach={attach} onError={fail} />}
       {hasVideo && saveOriginal && <Button title="Save video to Photos" variant="secondary" busy={busy === 'original'} onPress={original} />}
       {!!note && <Text style={{ color: t.textMuted, fontSize: 12 }}>{note}</Text>}
 
-      <SetStatsCard set={set} reps={reps} top={top} est={est} rm={rm} trace={trace} playhead={hasVideo ? sampleTime : undefined} />
+      <SetStatsCard set={set} reps={reps} top={top} est={est} rm={rm} trace={trace} playhead={hasVideo ? sampleTime : undefined} onSeek={hasVideo ? (at) => seek(at, false) : undefined} />
       <RepTable set={set} top={top} onSeek={seek} onToggle={toggle} />
       {hasVideo && <SyncCard offset={offset} onNudge={nudge} removing={busy === 'unvideo'} onRemove={unvideo} />}
       <SetDetailsCard set={set} load={load} rpe={rpe} onLoad={setLoad} onRpe={setRpe} save={save} />
