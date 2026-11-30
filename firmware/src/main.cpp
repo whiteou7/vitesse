@@ -88,6 +88,14 @@ int blindNext = 0;     // round robin for networks the scan didn't see (hidden S
 uint32_t stateAt = 0;  // when wifiState last changed
 bool triedOnce = false;  // the first join attempt has finished, so BLE can decide whether to open
 volatile uint8_t disconnectReason = 0;
+uint8_t lastReason = 0;      // last real failure reason in this join attempt
+int joinFailures = 0, passwordFailures = 0;
+uint32_t rejoinAt = 0;       // when to call WiFi.begin again after a failed try, 0 = not pending
+int32_t joinChannel = 0;
+uint8_t joinBssid[6];
+bool joinWithBssid = false;
+bool configManual = false;   // setup was opened with the button, so it only closes on timeout or a save
+uint32_t goodSince = 0;      // when the joined network last went from weak to good
 float rssiAvg = -100;
 
 float positionMm() {
@@ -173,10 +181,20 @@ void startScan() {
   setWifiState(WIFI_SCAN);
 }
 
+void beginJoin() {
+  disconnectReason = 0;
+  WiFi.begin(nets[joining].ssid.c_str(), nets[joining].password.c_str(), joinChannel, joinWithBssid ? joinBssid : nullptr);
+}
+
 void join(int i, int32_t channel, const uint8_t *bssid) {
   joining = i;
-  disconnectReason = 0;
-  WiFi.begin(nets[i].ssid.c_str(), nets[i].password.c_str(), channel, bssid);
+  joinChannel = channel;
+  joinWithBssid = bssid != nullptr;
+  if (bssid) memcpy(joinBssid, bssid, 6);
+  joinFailures = passwordFailures = 0;
+  lastReason = 0;
+  rejoinAt = 0;
+  beginJoin();
   setWifiState(WIFI_JOIN);
   Serial.printf("joining %s\n", nets[i].ssid.c_str());
 }
@@ -222,25 +240,51 @@ void wifiTick() {
       else join(blindNext++ % netCount, 0, nullptr);  // maybe hidden, a miss fails in a few seconds
       break;
     }
-    case WIFI_JOIN:
+    case WIFI_JOIN: {
       if (WiFi.status() == WL_CONNECTED) {
         badPassword[joining] = false;
         rssiAvg = WiFi.RSSI();
+        goodSince = 0;
         triedOnce = true;
         setWifiState(WIFI_UP);
         Serial.printf("joined %s %d dBm\n", nets[joining].ssid.c_str(), WiFi.RSSI());
-      } else if (disconnectReason || now - stateAt >= WIFI_JOIN_MS) {
-        bool wrong = isWrongPassword(disconnectReason);
-        Serial.printf("join %s failed, reason %u\n", nets[joining].ssid.c_str(), disconnectReason);
+        break;
+      }
+      // One failed try is normal (handshake timeouts, our own disconnect echoing back as
+      // ASSOC_LEAVE), so the attempt keeps retrying until WIFI_JOIN_MS. It ends early only on
+      // two password failures, or when the network isn't there twice.
+      uint8_t r = disconnectReason;
+      if (r) {
+        disconnectReason = 0;
+        if (r != WIFI_REASON_ASSOC_LEAVE) {
+          lastReason = r;
+          joinFailures++;
+          if (isWrongPassword(r)) passwordFailures++;
+          Serial.printf("join %s try failed, reason %u\n", nets[joining].ssid.c_str(), r);
+          rejoinAt = now + 500;
+        }
+      }
+      bool notThere = lastReason == WIFI_REASON_NO_AP_FOUND && joinFailures >= 2;
+      if (passwordFailures >= 2 || notThere || now - stateAt >= WIFI_JOIN_MS) {
+        bool wrong = passwordFailures >= 2;
+        Serial.printf("join %s failed, reason %u\n", nets[joining].ssid.c_str(), lastReason);
         WiFi.disconnect();
         badPassword[joining] = wrong;
         triedOnce = true;
         setWifiState(wrong ? WIFI_BAD_PASSWORD : WIFI_WAIT);
+      } else if (rejoinAt && (int32_t)(now - rejoinAt) >= 0) {
+        rejoinAt = 0;
+        beginJoin();
       }
       break;
+    }
     case WIFI_UP:
       if (WiFi.status() != WL_CONNECTED) startScan();  // rescan: another saved network may be stronger now
-      else rssiAvg += (WiFi.RSSI() - rssiAvg) * 0.1f;
+      else {
+        rssiAvg += (WiFi.RSSI() - rssiAvg) * 0.1f;
+        if (rssiAvg < WEAK_RSSI_DBM) goodSince = 0;
+        else if (!goodSince) goodSince = now ? now : 1;
+      }
       break;
     case WIFI_WAIT:
     case WIFI_BAD_PASSWORD:
@@ -511,6 +555,7 @@ void startConfig(bool manual) {
   webResult = "";
 
   configMode = true;
+  configManual = manual;
   configEnd = manual ? millis() + CONFIG_TIMEOUT_MS : BLE_WINDOW_MS;
   drawDisplay();
   Serial.printf("setup on, BLE and hotspot %s (%s)\n", apName.c_str(), manual ? "button" : "no or weak WiFi");
@@ -534,6 +579,15 @@ void notifyStatus(const String &text) {
   if (!bleStatus) return;
   bleStatus->setValue(text.c_str());
   bleStatus->notify();
+}
+
+// Setup that opened by itself closes again once WiFi has been good for 5 s, unless a phone is
+// using it right now (connected over BLE or to the hotspot).
+bool setupNoLongerNeeded() {
+  if (configManual || wifiState != WIFI_UP || !goodSince || millis() - goodSince < 5000) return false;
+  NimBLEServer *server = NimBLEDevice::getServer();
+  if (server && server->getConnectedCount()) return false;
+  return WiFi.softAPgetStationNum() == 0;
 }
 
 // Setup opens by itself only in the first 2 minutes after boot, and only when there is no
@@ -666,7 +720,8 @@ void loop() {
     pendingReady = false;
     applyList(pendingList);
   }
-  else if (configMode && (int32_t)(millis() - configEnd) >= 0) stopConfig();  // millis(), not now: configEnd can be later
+  else if (configMode && (int32_t)(millis() - configEnd) >= 0) stopConfig();
+  else if (configMode && setupNoLongerNeeded()) stopConfig();  // millis(), not now: configEnd can be later
 
   if (now - lastSend >= SEND_INTERVAL_MS) {
     lastSend = now;
