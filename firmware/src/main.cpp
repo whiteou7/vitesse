@@ -15,6 +15,7 @@
 #include <DNSServer.h>
 #include <NimBLEDevice.h>
 #include <soc/soc_caps.h>
+#include <esp_system.h>
 #if SOC_PCNT_SUPPORTED
 #include <ESP32Encoder.h>
 #endif
@@ -50,6 +51,9 @@ int64_t encoderCount() { return isrCount; }
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 bool displayOk = false;
 QueueHandle_t samples;
+// Held by loop() except while an upload waits on the server, so displayTask can redraw during the
+// wait but never reads state that loop() is changing.
+SemaphoreHandle_t stateLock;
 String serverText;   // the server's last reply, shown big once it answers
 String serverError;  // set when the server answers with an error code
 bool serverOk = false;  // the last POST got a 200
@@ -101,6 +105,12 @@ bool joinWithBssid = false;
 bool configManual = false;   // setup was opened with the button, so it only closes on timeout or a save
 uint32_t goodSince = 0;      // when the joined network last went from weak to good
 float rssiAvg = -100;
+// Health sent to the server every STATUS_INTERVAL_MS, to tell a failing supply from a weak signal.
+int joins = 0, postFails = 0;  // since boot
+uint8_t dropReason = 0;        // why the joined network last dropped
+uint32_t postMsMax = 0;        // slowest POST since the last status
+uint32_t lastStatus = 0;
+float vbatMin = 99;            // lowest battery reading since the last status
 
 float positionMm() {
   return encoderCount() * MM_PER_COUNT * ENCODER_DIRECTION;
@@ -251,6 +261,7 @@ void wifiTick() {
         rssiAvg = WiFi.RSSI();
         goodSince = 0;
         triedOnce = true;
+        joins++;
         setWifiState(WIFI_UP);
         Serial.printf("joined %s %d dBm\n", nets[joining].ssid.c_str(), WiFi.RSSI());
         break;
@@ -284,7 +295,11 @@ void wifiTick() {
       break;
     }
     case WIFI_UP:
-      if (WiFi.status() != WL_CONNECTED) startScan();  // rescan: another saved network may be stronger now
+      if (WiFi.status() != WL_CONNECTED) {
+        dropReason = disconnectReason;
+        Serial.printf("wifi dropped, reason %u\n", dropReason);
+        startScan();  // rescan: another saved network may be stronger now
+      }
       else {
         rssiAvg += (WiFi.RSSI() - rssiAvg) * 0.1f;
         if (rssiAvg < WEAK_RSSI_DBM) goodSince = 0;
@@ -297,6 +312,8 @@ void wifiTick() {
       break;
   }
 }
+
+String statusJson();
 
 void sendSamples() {
   if (configMode || WiFi.status() != WL_CONNECTED) return;  // the queue holds samples until then
@@ -311,7 +328,12 @@ void sendSamples() {
       body += '[' + String(s.ms) + ',' + String(s.mm, 2) + ']';
     }
     if (!count) return;
-    pendingBody = body + "]}";
+    body += ']';
+    if (millis() - lastStatus >= STATUS_INTERVAL_MS) {
+      lastStatus = millis();
+      body += ",\"status\":" + statusJson();
+    }
+    pendingBody = body + '}';
   }
 
   tls.setCACert(CA_ROOTS);
@@ -321,11 +343,15 @@ void sendSamples() {
   http.setConnectTimeout(5000);
   http.setTimeout(5000);
   http.addHeader("Content-Type", "application/json");
+  uint32_t t0 = millis();
+  xSemaphoreGive(stateLock);
   int code = http.POST(pendingBody);
+  xSemaphoreTake(stateLock, portMAX_DELAY);
+  postMsMax = max(postMsMax, millis() - t0);
   if (code > 0) pendingBody = "";  // negative codes mean it never reached the server
   serverOk = code == 200;
   if (serverOk) serverText = http.getString(), serverOkAt = millis();
-  else Serial.printf("POST failed: %d %s\n", code, http.errorToString(code).c_str());
+  else postFails++, Serial.printf("POST failed: %d %s\n", code, http.errorToString(code).c_str());
   serverError = code > 0 && !serverOk ? "Server\nerror " + String(code) : "";
   http.end();
 }
@@ -335,7 +361,9 @@ void sendSamples() {
 float batteryVolts() {
   uint32_t mv = 0;
   for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(PIN_VBAT_ADC);
-  return mv / 8 * 2 / 1000.0f;
+  float v = mv / 8 * 2 / 1000.0f;
+  vbatMin = min(vbatMin, v);
+  return v;
 }
 // Rough charge left: 3.3 V empty, 4.2 V full, linear in between.
 int batteryPercent(float v) { return constrain((int)((v - 3.3f) / 0.9f * 100), 0, 100); }
@@ -346,6 +374,38 @@ const char *chargeState() {
   return "";
 }
 #endif
+
+const char *resetReason() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power on";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_SW: return "restart";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_EXT: return "reset pin";
+    case ESP_RST_DEEPSLEEP: return "deep sleep";
+    case ESP_RST_USB: return "usb";
+    default: return "other";
+  }
+}
+
+// {"reset","uptime_s","rssi","joins","drop_reason","post_fails","post_ms_max","queued","heap"[,"vbat","vbat_min","charge"]}
+String statusJson() {
+  char buf[320];
+  int n = snprintf(buf, sizeof buf,
+                   "{\"reset\":\"%s\",\"uptime_s\":%lu,\"rssi\":%d,\"joins\":%d,\"drop_reason\":%u,"
+                   "\"post_fails\":%d,\"post_ms_max\":%lu,\"queued\":%u,\"heap\":%lu",
+                   resetReason(), millis() / 1000, (int)rssiAvg, joins, dropReason, postFails, postMsMax,
+                   uxQueueMessagesWaiting(samples), ESP.getFreeHeap());
+  postMsMax = 0;
+#ifdef PIN_VBAT_ADC
+  float v = batteryVolts();
+  n += snprintf(buf + n, sizeof buf - n, ",\"vbat\":%.2f,\"vbat_min\":%.2f,\"charge\":\"%s\"", v, vbatMin, chargeState());
+  vbatMin = 99;
+#endif
+  snprintf(buf + n, sizeof buf - n, "}");
+  return buf;
+}
 
 int signalBars(float rssi) {
   return rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= WEAK_RSSI_DBM ? 2 : rssi > -100 ? 1 : 0;
@@ -468,12 +528,12 @@ void handleRoot() {
     if (i < netCount) {
       String ssid = htmlEscape(nets[i].ssid);
       h += "<fieldset><legend>" + ssid + "</legend><input type=hidden name=s" + n + " value=\"" + ssid +
-           "\"><input type=hidden name=k" + n + " value=1><input type=password name=p" + n +
+           "\"><input type=hidden name=k" + n + " value=1><input name=p" + n + " autocapitalize=none autocorrect=off spellcheck=false" +
            " placeholder='Password unchanged' autocomplete=off><label class=r><input type=checkbox name=r" + n +
            " value=1>Remove</label></fieldset>";
     } else {
       h += "<fieldset><legend>Add network</legend><input name=s" + n +
-           " list=seen placeholder='WiFi name' autocapitalize=none autocorrect=off><input type=password name=p" + n +
+           " list=seen placeholder='WiFi name' autocapitalize=none autocorrect=off><input name=p" + n + " autocapitalize=none autocorrect=off spellcheck=false" +
            " placeholder='Password, blank for an open network' autocomplete=off></fieldset>";
     }
   }
@@ -574,6 +634,7 @@ void stopConfig() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   NimBLEDevice::deinit(true);
+  WiFi.setSleep(false);  // BLE needed modem sleep on, see setup()
   bleStatus = nullptr;
   bleCredsReady = false;
   pendingReady = false;
@@ -664,8 +725,19 @@ void applyCreds() {
   applyList(list);
 }
 
+// Redraws the OLED 5 times a second, also while loop() waits on an upload.
+void displayTask(void *) {
+  for (;;) {
+    xSemaphoreTake(stateLock, portMAX_DELAY);
+    drawDisplay();
+    xSemaphoreGive(stateLock);
+    vTaskDelay(pdMS_TO_TICKS(SEND_INTERVAL_MS));
+  }
+}
+
 void setup() {
   Serial.begin(115200);
+  Serial.printf("reset reason: %s\n", resetReason());
   pinMode(PIN_CONFIG_BUTTON, INPUT_PULLUP);
 #ifdef PIN_VBAT_ADC
   pinMode(PIN_CHRG, INPUT_PULLUP);
@@ -693,6 +765,9 @@ void setup() {
 
   WiFi.persistent(false);  // networks live in our own NVS list, not the WiFi driver's
   WiFi.mode(WIFI_STA);
+  // Modem sleep lets the draw fall below 50 mA between packets, and 5 V boost modules that switch off
+  // under a light load then cut or sag their output. Awake, the radio holds the draw around 100 mA.
+  WiFi.setSleep(false);
   WiFi.setAutoReconnect(false);  // wifiTick() rescans instead, so it can move to a stronger saved network
   WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) { disconnectReason = info.wifi_sta_disconnected.reason; },
                ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -707,10 +782,13 @@ void setup() {
 
   samples = xQueueCreate(SAMPLE_QUEUE_LEN, sizeof(Sample));
   xTaskCreate(sampleTask, "sample", 2048, nullptr, 2, nullptr);
+  stateLock = xSemaphoreCreateMutex();
+  xTaskCreate(displayTask, "display", 4096, nullptr, 1, nullptr);
 }
 
 void loop() {
   static uint32_t lastSend = 0, lastLog = 0;
+  xSemaphoreTake(stateLock, portMAX_DELAY);
   uint32_t now = millis();
 
   if (configToggle) {
@@ -733,7 +811,6 @@ void loop() {
   if (now - lastSend >= SEND_INTERVAL_MS) {
     lastSend = now;
     sendSamples();
-    drawDisplay();
   }
   if (now - lastLog >= 1000) {
     lastLog = now;
@@ -745,5 +822,6 @@ void loop() {
     Serial.printf("battery=%.2fV (%d%%) %s\n", batteryVolts(), batteryPercent(batteryVolts()), chargeState());
 #endif
   }
+  xSemaphoreGive(stateLock);
   delay(5);
 }

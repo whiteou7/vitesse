@@ -49,7 +49,7 @@
 #define MAX_NETWORKS 5        // WiFi networks kept in NVS, the tracker joins the strongest in range
 #define WIFI_JOIN_MS 15000    // time one network gets to connect
 #define WIFI_RETRY_MS 10000   // wait before scanning again when no saved network could be joined
-#define IP_SHOW_MS 10000      // the IP shows on the top line for this long after joining
+#define IP_SHOW_MS 0      // the IP shows on the top line for this long after joining
 
 // Encoder and spool. Check the PPR printed on your encoder (E38S6G5-600B -> 600).
 #define ENCODER_PPR 600
@@ -64,6 +64,7 @@
 
 #define SAMPLE_INTERVAL_MS 10  // 100 Hz
 #define SEND_INTERVAL_MS 200
+#define STATUS_INTERVAL_MS 5000  // tracker health rides along with the samples this often
 #define MAX_BATCH 300          // samples per POST: 3 s of data, so a backlog clears even at 1 POST per second
 #define SAMPLE_QUEUE_LEN 3000  // 30 s of samples kept through a WiFi dropout
 
