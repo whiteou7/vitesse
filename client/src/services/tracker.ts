@@ -2,7 +2,7 @@ import { PermissionsAndroid, Platform, type Permission } from 'react-native'
 import { BleManager, type Device } from 'react-native-ble-plx'
 import { encodeNetworks, type WifiNetwork } from '../lib/wifiCreds'
 
-// Same UUIDs as firmware/src/main.cpp.
+// Same UUIDs as firmware/src/setup_portal.cpp.
 const SERVICE = '7c1f0001-3a5e-4c8e-9b1d-2f6a8e4d5b10'
 const CREDS = '7c1f0002-3a5e-4c8e-9b1d-2f6a8e4d5b10'
 const STATUS = '7c1f0003-3a5e-4c8e-9b1d-2f6a8e4d5b10'
