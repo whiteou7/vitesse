@@ -1,5 +1,4 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
-import { useSettings } from '../../lib/settings'
 import { theme as t } from '../../lib/theme'
 import { clock, useTimeLeft, useTimer } from '../../lib/timer'
 import { Button, Card } from '../../components/ui'
@@ -8,7 +7,6 @@ const STEPS = [15, 30, 60] // s taken off or added by the step buttons
 
 // The rest timer between sets.
 export default function Timer() {
-  const settings = useSettings()
   const tm = useTimer()
   const left = useTimeLeft()
   const main = tm.kind === 'running' ? 'Pause' : tm.kind === 'paused' ? 'Resume' : tm.kind === 'done' ? 'Start again' : 'Start'
@@ -34,7 +32,7 @@ export default function Timer() {
         </View>
       </Card>
       <Button title={main} onPress={tm.toggle} style={{ minHeight: 64 }} />
-      <Button title="Reset" variant="secondary" disabled={tm.kind === 'idle' && left === Math.round(settings.restMinutes * 60)} onPress={tm.reset} />
+      <Button title="Reset" variant="secondary" disabled={tm.kind === 'idle' && left === tm.full} onPress={tm.reset} />
     </ScrollView>
   )
 }

@@ -4,7 +4,7 @@ import type { CameraHandle } from '../components/media/Camera'
 import { autoSave, prepareGallery, saveToGallery } from '../services/gallery'
 import { getStatus, startSet, stopSet } from '../services/api'
 import { addPending, pendingUri, uploadPending } from '../services/uploads'
-import { toKg, useSettings, type Hold } from '../lib/settings'
+import { restSeconds, toKg, useSettings, type Hold } from '../lib/settings'
 import { useTimer } from '../lib/timer'
 
 // How far the server turns the video (degrees counterclockwise) for each way of holding the phone.
@@ -24,7 +24,7 @@ export function useRecorder(cam: RefObject<CameraHandle | null>, camOk: boolean,
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const run = useRef<{ id: string; video: Promise<string | undefined>; stopped: boolean; keepOriginal: boolean }>(null)
+  const run = useRef<{ id: string; video: Promise<string | undefined>; stopped: boolean; keepOriginal: boolean; exercise?: string }>(null)
 
   // The server keeps recording while the app is in the background or was closed, so pick that set up again.
   const resume = (session: string) => {
@@ -56,7 +56,7 @@ export function useRecorder(cam: RefObject<CameraHandle | null>, camOk: boolean,
         cam.current?.stop()
         throw e
       }
-      run.current = { id, video, stopped: false, keepOriginal }
+      run.current = { id, video, stopped: false, keepOriginal, exercise }
       onStarted()
       setRecording(true)
     } catch (e) {
@@ -84,7 +84,7 @@ export function useRecorder(cam: RefObject<CameraHandle | null>, camOk: boolean,
       }
       await stopSet(r.id)
       setRecording(false)
-      if (settings.restAutoStart) timer.start()
+      if (settings.restAutoStart) timer.start(restSeconds(settings, r.exercise))
       router.push(`/set/${r.id}`)
       saved.finally(() => uploadPending(r.id))
     } catch (e) {

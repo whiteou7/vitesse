@@ -20,6 +20,7 @@ export type Settings = {
   wifiNetworks: WifiNetwork[] // the list last sent to the tracker, so it can be edited and sent again
   hold: Hold // how the phone is held when filming in the app; the screen stays upright and the server turns the video
   restMinutes: number // the rest timer's length
+  liftRest: Record<string, number> // main lift -> its rest, min, in place of restMinutes; its variations use it too
   restAutoStart: boolean // start the rest timer when a set is stopped
   videoSound: boolean // the set page's video plays with sound
 }
@@ -47,6 +48,7 @@ const DEFAULTS: Settings = {
   wifiNetworks: [],
   hold: 'portrait',
   restMinutes: 3,
+  liftRest: {},
   restAutoStart: true,
   videoSound: true,
 }
@@ -105,6 +107,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 const liftsOf = (x: Lifts): Lifts => ({ customExercises: x.customExercises ?? [], variations: x.variations ?? {} })
 
 export const mainLifts = (s: Settings) => [...EXERCISES, ...s.customExercises]
+
+// The rest after a set of this exercise, s.
+export const restSeconds = (s: Settings, exercise?: string) => Math.round((s.liftRest[mainLiftOf(s, exercise) ?? ''] ?? s.restMinutes) * 60)
 
 // The main lift an exercise counts toward, or undefined for one that is neither a main lift nor a variation.
 export function mainLiftOf(s: Settings, exercise?: string) {

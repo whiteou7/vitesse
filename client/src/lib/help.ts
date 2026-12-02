@@ -55,7 +55,7 @@ export const HELP: Record<HelpTopic, Help> = {
       { heading: 'Tracker screen', text: 'The top line shows the WiFi name, signal strength in dBm and bars (the IP address shows for 10 seconds after it joins). Below that it says what it is doing: Searching WiFi, Joining <name>, Wrong password, No saved WiFi, Connecting to server, then ready once the server answers.' },
       { heading: 'Units and sync', text: 'Pick kg or lb. The default sync offset moves new videos forward or back if the speed numbers run ahead of or behind the movement.' },
       { heading: 'Recording', text: 'Video size and quality for filming in the app, and whether the original video is saved to your gallery by default. The file button on the Record screen changes that for the next set.' },
-      { heading: 'Rest timer', text: 'How long the rest timer runs, and whether it starts by itself when you stop a set.' },
+      { heading: 'Rest timer', text: 'How long the rest timer runs, and whether it starts by itself when you stop a set. Each main lift has its own rest, which its variations use too. Start again and Reset go back to the rest of the last lift.' },
       { heading: 'Lifts', text: 'Add your own lifts and variations such as pause squat. A variation counts toward its main lift\'s estimates while learning is on.' },
     ],
   },
