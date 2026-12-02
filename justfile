@@ -23,10 +23,11 @@ logs:
 install: _prebuild _apk
     & "{{ANDROID_HOME}}/platform-tools/adb" install -r client/android/app/build/outputs/apk/release/app-release.apk
 
+# Prebuild rewrites android/ and makes Gradle rebuild everything (~8 min instead of ~2), so it runs only
+# when app.json, the package files or the config plugins changed since the last one.
 [working-directory: 'client']
 _prebuild:
-    npm install
-    npx expo prebuild --platform android
+    $h = ((Get-FileHash app.json, package.json, package-lock.json, plugins/*.js).Hash -join ''); if ((Test-Path android/.prebuild-hash) -and (Get-Content android/.prebuild-hash) -eq $h) { 'Native config unchanged, skipping prebuild' } else { npm install; if ($?) { npx expo prebuild --platform android }; if ($?) { Set-Content android/.prebuild-hash $h } }
 
 [working-directory: 'client/android']
 _apk:

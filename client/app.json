@@ -28,7 +28,7 @@
       "expo-notifications",
       "expo-screen-orientation",
       ["react-native-ble-plx", { "neverForLocation": true }],
-      ["expo-build-properties", { "android": { "usesCleartextTraffic": true, "buildArchs": ["arm64-v8a", "x86_64"] } }]
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true, "buildArchs": ["arm64-v8a"] } }]
     ],
     "web": { "output": "single", "bundler": "metro", "name": "Vitesse", "shortName": "Vitesse", "themeColor": "#16171c", "backgroundColor": "#0d0e11" },
     "experiments": { "typedRoutes": true }
