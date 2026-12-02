@@ -48,7 +48,7 @@ export const HELP: Record<HelpTopic, Help> = {
     title: 'Your trends',
     items: [
       { heading: 'Speed vs effort', text: 'Shows how bar speed drops as a set gets harder. The dashed line is a starting estimate; the solid line is your own, learned from sets where you entered how hard they felt.' },
-      { heading: 'Estimated max', text: 'Your estimated one rep max for each training day, from sets with a weight entered.' },
+      { heading: 'Estimated max', text: 'Your estimated one rep max for each training day: the average of your 3 best sets that day, so backoff and tired sets don\'t pull it down. Only sets with a weight entered count.' },
       { heading: 'Get better estimates', text: 'Enter the RPE you felt on your sets. Sets of RPE 6 or harder teach the app the most.' },
     ],
   },

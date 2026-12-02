@@ -1,4 +1,4 @@
-import { estimateRMs, median, RPE_CURVES, rpeFit, rpePoints, rpeSpeed, type RmSet, type RpeSet } from './metrics'
+import { estimateRMs, median, RPE_CURVES, rpeFit, rpePoints, rpeSpeed, type RmSet, type RpeSet } from './metrics.ts'
 
 const day = (start: number) => new Date(start * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
@@ -13,19 +13,25 @@ export function rpeCurves(sets: RpeSet[], exercise: string) {
   return { pts, own, start, lo, curve }
 }
 
-// Median per-set 1RM estimate per day for `shown` (the lift or one of its variations), with the change against
-// the previous training days. The whole history of the main lift trains the fit. show converts kg to the display unit.
+// The day's 1RM: mean of its 3 highest set estimates, so fatigued and backoff sets don't pull it down.
+export const dayRM = (rms: number[]) => {
+  const top = [...rms].sort((a, b) => b - a).slice(0, 3)
+  return top.reduce((t, x) => t + x, 0) / top.length
+}
+
+// 1RM per day for `shown` (the lift or one of its variations), with the change against the previous training
+// days. The whole history of the main lift trains the fit. show converts kg to the display unit.
 export function rmTrend<T extends RmSet>(sets: T[], exercise: string, shown: string, show: (kg: number) => number) {
   const rmByDay = new Map<string, { x: number; rms: number[] }>()
   for (const { set: s, rm: v } of estimateRMs(sets, exercise)) {
     if (s.exercise !== shown) continue
-    const key = day(s.start)
+    const key = new Date(s.start * 1000).toDateString() // includes the year, unlike the label
     const d = rmByDay.get(key) ?? { x: s.start, rms: [] }
     d.x = Math.min(d.x, s.start)
     d.rms.push(v)
     rmByDay.set(key, d)
   }
-  const rmDays = [...rmByDay].map(([label, d]) => ({ x: d.x, y: show(median(d.rms)), label })).sort((a, b) => a.x - b.x)
+  const rmDays = [...rmByDay.values()].map((d) => ({ x: d.x, y: show(dayRM(d.rms)), label: day(d.x) })).sort((a, b) => a.x - b.x)
   const prev = rmDays.slice(-6, -1).map((p) => p.y)
   const latest = rmDays[rmDays.length - 1]
   const pct = prev.length ? (latest.y / median(prev) - 1) * 100 : 0

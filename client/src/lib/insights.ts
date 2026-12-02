@@ -1,4 +1,5 @@
 import { best, estimateRMs, fullReps, liftOf, lossPct, median, rmFit, type RmSet } from './metrics.ts'
+import { dayRM } from './trends.ts'
 
 export const BASELINE_DAYS = 5
 export const READINESS_LOW_PCT = -4
@@ -29,7 +30,7 @@ export type ExerciseInsight = {
   lastStart: number // unix seconds of most recent valid set today
   setCount: number // today's sets with >= 1 full rep
   priorDays: number // 0..BASELINE_DAYS prior training days in baseline
-  rmPct: number | null // today's median e1RM vs prior baseline, %
+  rmPct: number | null // today's e1RM (top-3 average) vs prior baseline, %
   velDelta: number | null // median (fastest rep - expected velocity at load), m/s
   velPct: number | null // velDelta * slope * 100, approximate %1RM equivalent
   readiness: ReadinessState
@@ -102,9 +103,9 @@ export function todayInsights(sets: RmSet[], nowSec = Date.now() / 1000): Exerci
       .slice(-BASELINE_DAYS)
     const priorDays = priorEntries.length
     const priorKeys = new Set(priorEntries.map(([k]) => k))
-    const baseRm = priorDays ? median(priorEntries.map(([, rms]) => median(rms))) : null
+    const baseRm = priorDays ? median(priorEntries.map(([, rms]) => dayRM(rms))) : null
     const todayRms = rmByDay.get(todayKey) ?? []
-    const todayRm = todayRms.length ? median(todayRms) : null
+    const todayRm = todayRms.length ? dayRM(todayRms) : null
     const rmPct = todayRm != null && baseRm != null && baseRm > 0 ? (todayRm / baseRm - 1) * 100 : null
 
     // Exercise-calibrated velocity baseline: cancels variation speed offsets while adjusting for load via lift slope.
