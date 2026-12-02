@@ -1,22 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { File, FileMode, Paths, UploadTask, UploadType } from 'expo-file-system'
-import { useEffect, useState } from 'react'
 import { chunkUrl, uploadState } from './api'
+import { CHUNK, emit, sendChunks, STALL_MS, useUploadsChanged, type UploadState } from './chunks'
+
+export type { UploadState } from './chunks'
 
 // Pending videos: {set id: local uri} in the document directory (cache can be purged) until the upload succeeds.
-export type UploadState = { state: 'none' | 'pending' | 'uploading' | 'failed'; progress: number; error?: string }
 const KEY = 'pendingUploads'
-// Cloudflare refuses request bodies over 100 MB, so the video goes up in pieces. 16 MB also keeps each
-// request well inside Cloudflare's 100 s limit on a slow connection. The bytes are sent as they are.
-const CHUNK = 16 * 1024 * 1024
 const PIECE = 4 * 1024 * 1024 // read and write the chunk file this much at a time
-const TRIES = 4 // per chunk
-const STALL_MS = 20_000 // no progress this long: drop the piece and retry
 const uris: Record<string, string> = {}
 const live: Record<string, UploadState> = {} // uploading / failed; a uri with no entry here is 'pending'
 const tasks: Record<string, { task?: UploadTask; cancelled: boolean }> = {}
-const listeners = new Set<() => void>()
-const emit = () => listeners.forEach((l) => l())
 const persist = () => AsyncStorage.setItem(KEY, JSON.stringify(uris)).catch(() => {})
 
 AsyncStorage.getItem(KEY)
@@ -97,13 +91,9 @@ export async function uploadPending(id: string, onProgress?: (fraction: number) 
     const total = video.size ?? 0
     if (!total) throw new Error('The video on the phone is empty')
     const st = await uploadState(id)
-    let sent = st.total === total ? st.received : 0 // resume where the server got to
     src = video.open(FileMode.ReadOnly)
-    let fails = 0
-    while (sent < total) {
-      if (run.cancelled) return
-      await cutChunk(src, sent, tmp)
-      const from = sent
+    const done = await sendChunks(st.total === total ? st.received : 0, total, run, async (from) => {
+      await cutChunk(src!, from, tmp)
       // A piece that stops moving is dropped and retried from where the server got to, instead of hanging.
       let timer: ReturnType<typeof setTimeout> | undefined
       const watch = () => {
@@ -123,21 +113,12 @@ export async function uploadPending(id: string, onProgress?: (fraction: number) 
             onProgress?.(p)
           },
         })
-        const res = await run.task.uploadAsync()
-        const body = JSON.parse(res.body || '{}')
-        if (res.status === 409 && typeof body.received === 'number') sent = body.received // out of step, go from where the server is
-        else if (res.status < 200 || res.status >= 300) throw new Error(body.error || `HTTP ${res.status}`)
-        else sent = body.done ? total : body.received
-        fails = res.status === 409 ? fails + 1 : 0
-        if (fails >= TRIES) throw new Error(body.error || 'Upload out of step with the server')
-      } catch (e) {
-        if (run.cancelled) return
-        if (++fails >= TRIES) throw e
-        await new Promise((r) => setTimeout(r, 1000 * 2 ** fails))
+        return await run.task.uploadAsync()
       } finally {
         clearTimeout(timer)
       }
-    }
+    })
+    if (!done) return
     new File(uri).delete()
     delete uris[id]
     delete live[id]
@@ -153,11 +134,6 @@ export async function uploadPending(id: string, onProgress?: (fraction: number) 
 }
 
 export function useUploadState(id: string): UploadState {
-  const [, tick] = useState(0)
-  useEffect(() => {
-    const l = () => tick((n) => n + 1)
-    listeners.add(l)
-    return () => void listeners.delete(l)
-  }, [])
+  useUploadsChanged()
   return live[id] ?? { state: uris[id] ? 'pending' : 'none', progress: 0 }
 }

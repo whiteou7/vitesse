@@ -43,7 +43,6 @@ export type SetFull = SetSummary & { samples: [number, number][]; render_state: 
 
 let base = ''
 export const setBaseUrl = (url: string) => (base = url.trim().replace(/\/+$/, ''))
-export const baseUrl = () => base
 
 // Absolute URLs for the video player and for chunked uploads. `version` (the file's name) makes a new cut a new URL.
 export const videoUrl = (id: string, version?: string) => `${base}/api/sessions/${id}/video${version ? `?v=${encodeURIComponent(version)}` : ''}`
