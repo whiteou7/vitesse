@@ -13,6 +13,7 @@ from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 from flask_cors import CORS
+from werkzeug.exceptions import ClientDisconnected
 
 from analysis import find_reps, velocity
 import store
@@ -23,6 +24,7 @@ WEB = Path(os.environ.get("VBT_WEB", Path(__file__).parent.parent / "client" / "
 STOP_WAIT = 3  # s, how long Stop waits for samples still on their way from the ESP32
 LIVE_SETTLE = 0.3  # s, the bar must stay below a rep's top this long before /api/status reports the rep
 CHUNK_MAX = 95_000_000  # bytes per upload request, Cloudflare refuses request bodies over 100 MB
+UPLOAD_STALL = 20  # s without a byte before a chunk upload is dropped, so it stops holding the lock its retry waits on
 TRIM_PAD = 10  # s of video kept before the first rep and after the last
 RETRIM_PAD = 5  # s, a sync change that leaves a rep closer than this to the trimmed video's edge trims again
 VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".webm")
@@ -449,17 +451,25 @@ def upload_chunk(sid):
         if offset == 0:
             meta.write_text(json.dumps({"total": total, "ext": ext}))
             part.write_bytes(b"")
+        elif not m and s.get("video_full"):
+            # a retry after the last piece landed but its reply was lost: the upload is already done
+            return jsonify({"id": s["id"], "reps": s["reps"], "received": total, "done": True})
         elif m.get("total") != total or m.get("ext") != ext or have != offset:
             same = m.get("total") == total and m.get("ext") == ext
             return jsonify({"error": "Out of step with the upload on the server", "received": have if same else 0}), 409
         size = offset
+        if sock := request.environ.get("werkzeug.socket"):
+            sock.settimeout(UPLOAD_STALL)
         with part.open("ab") as f:
-            while chunk := request.stream.read(1 << 20):
-                size += len(chunk)
-                if size > total:
-                    f.truncate(offset)
-                    return jsonify({"error": "More bytes than total"}), 400
-                f.write(chunk)
+            try:
+                while chunk := request.stream.read(1 << 20):
+                    size += len(chunk)
+                    if size > total:
+                        f.truncate(offset)
+                        return jsonify({"error": "More bytes than total"}), 400
+                    f.write(chunk)
+            except (OSError, ClientDisconnected):  # stalled or cut off: keep what arrived, the retry resumes from there
+                return jsonify({"error": "Upload stalled", "received": size}), 408
         if size < total:
             return jsonify({"received": size})
         name = f"full-{time.time_ns()}{ext}"

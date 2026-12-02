@@ -11,6 +11,7 @@ const KEY = 'pendingUploads'
 const CHUNK = 16 * 1024 * 1024
 const PIECE = 4 * 1024 * 1024 // read and write the chunk file this much at a time
 const TRIES = 4 // per chunk
+const STALL_MS = 20_000 // no progress this long: drop the piece and retry
 const uris: Record<string, string> = {}
 const live: Record<string, UploadState> = {} // uploading / failed; a uri with no entry here is 'pending'
 const tasks: Record<string, { task?: UploadTask; cancelled: boolean }> = {}
@@ -103,12 +104,20 @@ export async function uploadPending(id: string, onProgress?: (fraction: number) 
       if (run.cancelled) return
       await cutChunk(src, sent, tmp)
       const from = sent
+      // A piece that stops moving is dropped and retried from where the server got to, instead of hanging.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const watch = () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => run.task?.cancel(), STALL_MS)
+      }
       try {
+        watch()
         run.task = new UploadTask(tmp, chunkUrl(id, from, total), {
           httpMethod: 'PUT',
           uploadType: UploadType.BINARY_CONTENT,
           headers: { 'Content-Type': 'application/octet-stream' },
           onProgress: ({ bytesSent }) => {
+            watch()
             const p = (from + bytesSent) / total
             set('uploading', p)
             onProgress?.(p)
@@ -125,6 +134,8 @@ export async function uploadPending(id: string, onProgress?: (fraction: number) 
         if (run.cancelled) return
         if (++fails >= TRIES) throw e
         await new Promise((r) => setTimeout(r, 1000 * 2 ** fails))
+      } finally {
+        clearTimeout(timer)
       }
     }
     new File(uri).delete()

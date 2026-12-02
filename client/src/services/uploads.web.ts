@@ -8,6 +8,7 @@ export type { UploadState } from './uploads'
 // so a reload or a closed tab doesn't lose them, and sent in the same 16 MB pieces.
 const CHUNK = 16 * 1024 * 1024
 const TRIES = 4 // per chunk
+const STALL_MS = 20_000 // no progress this long: drop the piece and retry
 const blobs: Record<string, Blob> = {} // pending
 const urls: Record<string, string> = {} // object URLs of the pending blobs, for the player
 const kept: Record<string, Blob> = {} // uploaded this visit, still offered for saving to Photos
@@ -93,10 +94,25 @@ function put(url: string, body: Blob, onProgress: (sent: number) => void, run: {
     run.xhr = xhr
     xhr.open('PUT', url)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
-    xhr.upload.onprogress = (e) => onProgress(e.loaded)
+    // A piece that stops moving is dropped and retried from where the server got to, instead of hanging.
+    let stalled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const watch = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        stalled = true
+        xhr.abort()
+      }, STALL_MS)
+    }
+    xhr.upload.onprogress = (e) => {
+      watch()
+      onProgress(e.loaded)
+    }
+    xhr.onloadend = () => clearTimeout(timer)
     xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText })
     xhr.onerror = () => reject(new Error('Network error'))
-    xhr.onabort = () => reject(new Error('Cancelled'))
+    xhr.onabort = () => reject(new Error(stalled ? 'Upload stalled' : 'Cancelled'))
+    watch()
     xhr.send(body)
   })
 }
