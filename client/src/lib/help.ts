@@ -9,6 +9,7 @@ export const HELP: Record<HelpTopic, Help> = {
     title: 'Recording a set',
     items: [
       { heading: 'Before you start', text: 'Clip the tracker to the bar and switch it on. The dot at the top turns green when the tracker is online.' },
+      { heading: 'Tracker line', text: 'While the tracker is online, the top line also shows its WiFi signal in dBm (below -75 is weak) and its battery voltage (about 4.2 V full, 3.3 V empty). Brownout in red means the tracker last restarted because its supply voltage dipped: charge or replace the battery, or check the battery and switch wiring.' },
       { heading: 'Pick the lift', text: 'Choose the lift, and a variation if you use one. Enter the weight on the bar so the app can estimate your max.' },
       { heading: 'Film the set', text: 'Prop the phone up so the whole bar path is in view. To film in landscape, tap the phone button until its icon shows how you will hold the phone: upright, top to the left, or top to the right. The screen stays upright and the saved video comes out the right way up. The video records with sound. While the file button is on, the original video is saved to your gallery when you stop. Tap it to turn that off (it shows a slash) for the next set; it goes back to your setting after each set.' },
       { heading: 'Record and stop', text: 'Tap Record, do your reps, then tap Stop set. Live speed shows while you lift, and the set opens when you stop. The rest timer starts too, unless you turned that off in Settings.' },

@@ -36,7 +36,7 @@ CORS(app)
 # (device ms, cord position m), ~16 min at 100 Hz. Device time, so a late batch lands in the right place.
 samples = deque(maxlen=100_000)
 lock = threading.Lock()  # Flask is threaded and a deque can't be copied while it is appended to
-device = {"offset": None, "last_ms": 0, "last_seen": 0.0}
+device = {"offset": None, "last_ms": 0, "last_seen": 0.0, "health": None}
 active = None  # the session currently recording
 renders = {}  # sid -> "running" or "failed: <msg>" for background renders; absent once done
 upload_lock = threading.Lock()  # one chunk written at a time, so two retries can't interleave
@@ -240,11 +240,27 @@ def auto_stop(now):
         finish(s)
 
 
+def log_health(st, now):
+    """Keeps the tracker's latest health report and appends it to tracker.jsonl, for telling a failing supply
+    from a weak signal after the fact. A resent batch repeats a report, so one with the same uptime is skipped."""
+    if not isinstance(st, dict) or len(st) > 20:
+        return
+    old = device["health"]
+    device["health"] = {**st, "at": now}
+    if old and old.get("uptime_s") == st.get("uptime_s"):
+        return
+    # shortcut: the log grows ~2 MB per 10 h the tracker is on and is never pruned, delete it by hand if it gets big
+    with (DATA / "tracker.jsonl").open("a") as f:
+        f.write(json.dumps({"at": round(now, 1), **st}) + "\n")
+
+
 @app.post("/api/samples")
 def receive_samples():
     """Called by the ESP32 every 200 ms. Replies with the text it shows on the OLED."""
-    rows = (request.get_json(silent=True) or {}).get("samples", [])
+    body = request.get_json(silent=True) or {}
+    rows = body.get("samples", [])
     now = time.time()
+    log_health(body.get("status"), now)
     if rows:
         last_ms = rows[-1][0]
         with lock:
@@ -286,6 +302,7 @@ def status():
         "reps": reps,
         "session": active and active["id"],
         "device_online": time.time() - device["last_seen"] < 2,
+        "tracker": device["health"],
         "position": recent[-1][1] if recent else None,
         "velocity": live,
         "recording": active is not None,

@@ -8,6 +8,22 @@ export type Status = {
   velocity: number
   recording: boolean
   now?: number // server clock, s
+  tracker?: TrackerHealth | null
+}
+// The tracker's last health report (firmware statusJson), every 5 s while it is on.
+export type TrackerHealth = {
+  reset: string // why it last started: "power on", "brownout", "crash", "watchdog", ...
+  uptime_s: number
+  rssi: number // dBm
+  joins: number // WiFi joins since it started
+  drop_reason: number
+  post_fails: number
+  post_ms_max: number
+  queued: number
+  vbat?: number // V, custom PCB only
+  vbat_min?: number
+  charge?: string
+  at: number // server clock, s
 }
 export type SetFields = { exercise?: string; load_kg?: number | null; rpe?: number | null; notes?: string; offset?: number; excluded?: number[]; learn?: boolean; rotate?: number }
 // A set as the server stores it, minus samples.
