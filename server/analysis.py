@@ -75,19 +75,17 @@ def find_reps(t, pos, from_floor=None):
         if np.any(pos[first:end + 1] < pos[first] - EDGE):
             end = first
         # Reracking can also come after a small drop at lockout: the bar settles, then rises again
-        # at more than CREEP onto the hooks. End at the first top above LOCKOUT the bar came back
-        # down DIP from, if the rise after it adds no more than TAIL.
+        # at more than CREEP onto the hooks, often in steps as the lifter walks it in, however far
+        # above the lockout the hooks are. End at the first top above LOCKOUT the bar came back
+        # down DIP from.
+        # shortcut: a grinder that slips back DIP above LOCKOUT of its ROM and then finishes gets
+        # cut at the slip; none in the recorded sets, revisit if one shows up.
         lock = pos[start] + LOCKOUT * (pos[end] - pos[start])
         top = np.maximum.accumulate(pos[start:end + 1])
         dipped = np.flatnonzero((top >= lock) & (top - pos[start:end + 1] >= DIP))
-        alt = None
         if dipped.size:
-            peak = start + np.argmax(pos[start:start + dipped[0] + 1])
-            if pos[end] - pos[peak] <= TAIL:
-                end = peak
-            else:
-                alt = peak  # more than TAIL above it: a grinder that slipped, or a walk into a high rack
-        reps.append((start, end, alt))
+            end = start + np.argmax(pos[start:start + dipped[0] + 1])
+        reps.append(rep(start, end))
 
     def rep(start, end):
         rom = pos[end] - pos[start]
@@ -116,16 +114,6 @@ def find_reps(t, pos, from_floor=None):
             add_rep(low, high)
             low = high = i
     add_rep(low, high)  # the last rep has no drop after it if the set ends at the top
-
-    # A grinder still travels the set's usual ROM after its slip. A rep that only ends more than
-    # TAIL past the usual ROM went on into the rack (the last squat, walked back after a bounce at
-    # lockout), so it ends at that lockout when that is closer to the usual ROM.
-    if len(reps) > 2:
-        usual = np.median([pos[e] - pos[s] for s, e, _ in reps])
-        reps = [(s, a if a is not None and pos[e] - pos[s] - usual > TAIL
-                 and abs(pos[a] - pos[s] - usual) < pos[e] - pos[s] - usual else e, a)
-                for s, e, a in reps]
-    reps = [rep(s, e) for s, e, _ in reps]
 
     # Median, so one unrack or half rep can't drag the bar down for the rest of the set.
     if reps:

@@ -115,4 +115,13 @@ reps = find_reps(t11, pos11)
 assert len(reps) == 1 and reps[0]["end"] > 64.15 and reps[0]["rom"] > 0.27, reps
 assert 0.24 < reps[0]["mean_velocity"] < 0.3, reps  # 0.227 when the creep counts
 
+# Squat, last rep of 5: lockout at 110.2 cm, bounces 3 cm, then walked up in steps (111, 116 cm)
+# into hooks at 121.8 cm and down onto them at 115 cm. Shape taken from a real 170 kg set: the rep
+# ends at the lockout, however far above it the hooks are.
+t12 = np.arange(67, 72, 0.01)
+pos12 = np.interp(t12, [67, 67.6, 68.775, 68.955, 69.255, 69.405, 69.795, 70.305, 70.755, 72],
+                  [1.13, 0.675, 1.1021, 1.0728, 1.1105, 1.1037, 1.1602, 1.2178, 1.1489, 1.15])
+reps = find_reps(t12, pos12)
+assert len(reps) == 1 and reps[0]["end"] < 68.8 and reps[0]["rom"] < 0.44, reps
+
 print("ok")
