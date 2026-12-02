@@ -16,7 +16,7 @@ export async function saveToGallery(uri: string) {
   await Gallery.createAssetAsync(uri)
 }
 
-const download = async (id: string) => (await File.downloadFileAsync(renderedUrl(id), new File(Paths.cache, `vbt-${id}.mp4`), { idempotent: true })).uri
+const download = async (id: string) => (await File.downloadFileAsync(renderedUrl(id), new File(Paths.cache, `vitesse-${id}.mp4`), { idempotent: true })).uri
 
 // Each returns a short message to show, or '' for none.
 export async function saveRendered(id: string) {

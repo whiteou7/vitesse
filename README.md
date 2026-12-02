@@ -1,4 +1,4 @@
-# Bar Velocity Tracker
+# Vitesse
 
 A cord wrapped on an encoder spool is clipped to the bar. The ESP32 streams cord
 position to a Python server, which finds each rep and its velocity. The app records
@@ -40,7 +40,7 @@ WiFi is set from Settings in the app, without reflashing. The app keeps a list o
 networks and sends the whole list over BLE; the tracker saves it in NVS and joins the strongest
 saved network in range (it rescans and can move to another saved network when the link drops).
 
-Setup (BLE for the app, plus an open hotspot `VBT-Tracker-XXXX` with a setup page for phones
+Setup (BLE for the app, plus an open hotspot `Vitesse-XXXX` with a setup page for phones
 without the app, such as iPhones) turns on by itself only during the first 2 minutes after boot,
 and only when the tracker has no saved WiFi, can't join any, or the signal is weak (below -75 dBm,
 `WEAK_RSSI_DBM` in `include/config.h`). Otherwise it stays off. Pressing the BOOT button opens setup
@@ -105,7 +105,7 @@ What differs from the Android app:
 - The set keeps recording on the server while you are in the camera app. A set left running
   stops by itself after 15 minutes.
 - Saving to Photos goes through the share sheet (Save Video).
-- No Bluetooth in browsers: set the tracker's WiFi from its setup hotspot (VBT-Tracker-XXXX).
+- No Bluetooth in browsers: set the tracker's WiFi from its setup hotspot (Vitesse-XXXX).
 
 `npm run web` in `client/` runs a dev server on http://localhost:8081 (set the server URL in Settings).
 

@@ -45,10 +45,10 @@ async function shareUrl(url: string, name: string) {
   return share(blob, name)
 }
 
-export const saveRendered = (id: string) => shareUrl(renderedUrl(id), `vbt-${id}`)
+export const saveRendered = (id: string) => shareUrl(renderedUrl(id), `vitesse-${id}`)
 export const shareRendered = saveRendered
 // The full recording if this browser still has it, otherwise the server's copy (cut to the reps).
 export const saveOriginal: ((id: string) => Promise<string>) | null = (id: string) => {
   const kept = keptBlob(id)
-  return kept ? share(kept, `vbt-${id}-original`) : shareUrl(videoUrl(id), `vbt-${id}-original`)
+  return kept ? share(kept, `vitesse-${id}-original`) : shareUrl(videoUrl(id), `vitesse-${id}-original`)
 }

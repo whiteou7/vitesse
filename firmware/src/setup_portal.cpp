@@ -21,7 +21,7 @@ uint32_t configEnd = 0;
 volatile bool configToggle = false;
 WebServer web(80);
 DNSServer dns;
-String apName;     // the setup hotspot, "VBT-Tracker-XXXX"
+String apName;     // the setup hotspot, "Vitesse-XXXX"
 String webResult;  // what the setup page reports: "", "joining", or a reply as sent over BLE
 std::vector<SavedNetwork> pendingList;  // a list sent from the setup page, applied on the main loop
 bool pendingReady = false;
@@ -57,7 +57,7 @@ String htmlEscape(const String &text) {
 
 const char PAGE_HEAD[] PROGMEM =
     "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<title>VBT Tracker WiFi</title><style>body{font-family:system-ui,sans-serif;max-width:440px;margin:auto;"
+    "<title>Vitesse WiFi</title><style>body{font-family:system-ui,sans-serif;max-width:440px;margin:auto;"
     "padding:16px;background:#111;color:#eee}input{width:100%;padding:10px;margin:4px 0 8px;box-sizing:border-box;"
     "font-size:16px}fieldset{border:1px solid #444;border-radius:8px;margin:0 0 12px}button{padding:14px;width:100%;"
     "font-size:16px}.muted{color:#aaa}label.r{display:flex;gap:8px;align-items:center}label.r input{width:auto}"
@@ -149,7 +149,7 @@ void setupPoll() {
 // the setup window after boot ends.
 void startConfig(bool manual) {
   tls.stop();  // BLE needs the memory TLS holds, uploads pause until setup ends
-  NimBLEDevice::init("VBT Tracker");
+  NimBLEDevice::init("Vitesse");
   NimBLEDevice::setMTU(517);  // the whole network list fits in one write
   NimBLEDevice::setSecurityAuth(false, false, true);  // encrypted link, so the password can't be sniffed
   NimBLEService *service = NimBLEDevice::createServer()->createService(BLE_SERVICE_UUID);

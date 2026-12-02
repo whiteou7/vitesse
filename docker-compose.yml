@@ -1,4 +1,4 @@
-# The VBT server. `just start` (or `docker compose up -d --build`).
+# The Vitesse server. `just start` (or `docker compose up -d --build`).
 # The Cloudflare tunnel (cloudflared.yml) still points vbt.whiteou7.id.vn at localhost:5002 on this machine.
 services:
   server:

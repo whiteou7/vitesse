@@ -675,5 +675,5 @@ def rendered_video(sid):
 
 if __name__ == "__main__":
     sweep_deleted()
-    print("VBT server -> http://0.0.0.0:5002")
+    print("Vitesse server -> http://0.0.0.0:5002")
     app.run(host="0.0.0.0", port=5002, threaded=True)

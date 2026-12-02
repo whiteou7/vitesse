@@ -502,8 +502,8 @@ void setup() {
                ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   uint8_t mac[6];
   WiFi.macAddress(mac);
-  char name[20];
-  snprintf(name, sizeof name, "VBT-Tracker-%02X%02X", mac[4], mac[5]);
+  char name[16];
+  snprintf(name, sizeof name, "Vitesse-%02X%02X", mac[4], mac[5]);
   apName = name;
   prefs.begin("wifi");
   loadNetworks();

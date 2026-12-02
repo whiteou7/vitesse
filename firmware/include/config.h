@@ -38,7 +38,7 @@
 #define CONFIG_HOLD_MS 50         // button debounce: a press enters or leaves BLE config
 #define CONFIG_TIMEOUT_MS 120000  // setup opened with the button turns itself off after 2 minutes
 
-// Setup (BLE for the app plus the "VBT-Tracker-XXXX" hotspot with a setup page) opens by itself
+// Setup (BLE for the app plus the "Vitesse-XXXX" hotspot with a setup page) opens by itself
 // only during the first 2 minutes after boot, and only when the tracker has no saved WiFi, can't
 // join any of them, or the signal is weak. Otherwise it stays off, so it never costs memory or
 // uploads during a session. Whichever of BLE or the page saves a working list first closes both.

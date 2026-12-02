@@ -1,6 +1,6 @@
 {
-  "name": "Bar Velocity Tracker",
-  "short_name": "VBT",
+  "name": "Vitesse",
+  "short_name": "Vitesse",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
