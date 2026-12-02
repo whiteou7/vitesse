@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Vibration } from 'react-native'
 import { useAppActive } from '../hooks/useAppActive'
 import { useKeepAwakeWhile } from '../hooks/useKeepAwakeWhile'
-import { BUZZ, cancelRestAlert, scheduleRestAlert } from '../services/restAlert'
+import { buzz, cancelRestAlert, scheduleRestAlert, stopBuzz } from '../services/restAlert'
 import { useSettings } from './settings'
 
 // The rest timer between sets. It lives above the tabs, so it keeps counting on every screen and the Record
@@ -46,7 +45,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     setSt({ kind: 'done', endAt: 0, left: 0 })
     if (late) return
     cancelRestAlert()
-    Vibration.vibrate(BUZZ) // iOS buzzes once whatever the pattern
+    buzz()
   }
   // Ends on time, or as soon as the app is back if it was in the background when the time ran out.
   useEffect(() => {
@@ -56,7 +55,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
   }, [st.kind, st.endAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = (seconds = length) => {
-    Vibration.cancel()
+    stopBuzz()
     setSt({ kind: 'running', endAt: Date.now() + seconds * 1000, left: seconds })
   }
   const toggle = () => {
@@ -65,7 +64,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     else start(cur.kind === 'done' || cur.left <= 0 ? length : cur.left)
   }
   const reset = () => {
-    Vibration.cancel()
+    stopBuzz()
     setSt({ kind: 'idle', endAt: 0, left: length })
   }
   const adjust = (seconds: number) => {

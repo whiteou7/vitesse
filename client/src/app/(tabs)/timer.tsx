@@ -4,7 +4,7 @@ import { theme as t } from '../../lib/theme'
 import { clock, useTimeLeft, useTimer } from '../../lib/timer'
 import { Button, Card } from '../../components/ui'
 
-const STEPS = [15, 30, 60] // s taken off by the minus buttons
+const STEPS = [15, 30, 60] // s taken off or added by the step buttons
 
 // The rest timer between sets.
 export default function Timer() {
@@ -25,6 +25,11 @@ export default function Timer() {
         <View style={s.row}>
           {STEPS.map((x) => (
             <Button key={x} title={`−${x}s`} variant="secondary" disabled={tm.kind === 'done' || left <= 0} onPress={() => tm.adjust(-x)} style={s.step} />
+          ))}
+        </View>
+        <View style={s.row}>
+          {STEPS.map((x) => (
+            <Button key={x} title={`+${x}s`} variant="secondary" disabled={tm.kind === 'done'} onPress={() => tm.adjust(x)} style={s.step} />
           ))}
         </View>
       </Card>
