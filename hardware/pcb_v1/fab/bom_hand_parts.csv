@@ -1,9 +1,0 @@
-Designator,What,Notes
-JP1,BYPASS SW,Bridge to run without the panel switch
-J5,PANEL,"Wire pads: power switch (1-2), config button (3-4)"
-J3,BATTERY,Wire pads for the LiPo (+ then -)
--,LiPo cell with protection board,"fits the existing 5 x 40 x 30 mm slot; solder leads to J3 (+ is pin 1, square pad)"
--,SS12D00 slide switch,existing switch slot; wire to J5 pins 1-2
--,momentary push button (optional),config button; wire to J5 pins 3-4
--,JST-PH 4-pin cable,encoder to J2
--,JST-SH 4-pin (Qwiic) to female Dupont cable,OLED to J4; check the OLED pin order (GND VCC SCL SDA on most modules)

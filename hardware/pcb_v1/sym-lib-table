@@ -1,3 +1,0 @@
-(sym_lib_table
-  (lib (name "vbt")(type "KiCad")(uri "${KIPRJMOD}/lib/vbt.kicad_sym")(options "")(descr "VBT project symbols"))
-)

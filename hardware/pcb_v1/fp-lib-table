@@ -1,3 +1,0 @@
-(fp_lib_table
-  (lib (name "vbt")(type "KiCad")(uri "${KIPRJMOD}/lib/vbt.pretty")(options "")(descr "VBT project footprints"))
-)
