@@ -25,16 +25,26 @@ FONT = cv2.FONT_HERSHEY_DUPLEX
 COUNT_UP = 0.4  # s the corner box's velocity takes to count up from 0.00 when a rep ends
 
 
-def probe(src):
-    """(width, height as shown, rotation applied; frames per second) of the video."""
+def video_stream(src):
+    """ffprobe's first video stream of the file: size, frame rates and rotation."""
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-of", "json",
          "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate:stream_tags=rotate:stream_side_data=rotation", str(src)],
         capture_output=True, text=True, timeout=60, check=True, **NO_WINDOW).stdout
-    st = json.loads(out)["streams"][0]
-    rot = [d["rotation"] for d in st.get("side_data_list", []) if "rotation" in d] or [st.get("tags", {}).get("rotate", 0)]
+    return json.loads(out)["streams"][0]
+
+
+def stream_rotation(st):
+    """How far the player turns the stream, degrees counterclockwise."""
+    side = [d["rotation"] for d in st.get("side_data_list", []) if "rotation" in d]
+    return int(float(side[0])) if side else -int(float(st.get("tags", {}).get("rotate", 0)))  # the old tag counts clockwise
+
+
+def probe(src):
+    """(width, height as shown, rotation applied; frames per second) of the video."""
+    st = video_stream(src)
     w, h = st["width"], st["height"]
-    if abs(int(float(rot[0]))) % 180 == 90:
+    if stream_rotation(st) % 180:
         w, h = h, w
     fps = FPS
     for key in ("avg_frame_rate", "r_frame_rate"):  # a phone's variable rate video: the average is the real rate

@@ -17,7 +17,7 @@ from werkzeug.exceptions import ClientDisconnected
 
 from analysis import find_reps, velocity
 import store
-from render import NO_WINDOW, render
+from render import NO_WINDOW, probe, render, stream_rotation, video_stream
 
 DATA = Path(os.environ.get("VBT_DATA", Path(__file__).parent / "data"))  # vbt.db and a folder of videos per session
 WEB = Path(os.environ.get("VBT_WEB", Path(__file__).parent.parent / "client" / "dist"))  # the app's web build (cd client && npm run build:web), served at /
@@ -28,6 +28,7 @@ UPLOAD_STALL = 20  # s without a byte before a chunk upload is dropped, so it st
 TRIM_PAD = 10  # s of video kept before the first rep and after the last
 RETRIM_PAD = 5  # s, a sync change that leaves a rep closer than this to the trimmed video's edge trims again
 VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".webm")
+SID = r"\d{8}-\d{6}"  # set ids, YYYYMMDD-HHMMSS, also the names of their video folders
 MAX_SET = 15 * 60  # s, a set still recording after this stops by itself; the sample buffer holds ~16 min
 
 app = Flask(__name__, static_folder=str(WEB), static_url_path="")
@@ -57,7 +58,7 @@ def num(v, lo, hi):
 
 
 def session_dir(sid):
-    if not re.fullmatch(r"\d{8}-\d{6}", sid):  # ids come from URLs, keep them out of other folders
+    if not re.fullmatch(SID, sid):  # ids come from URLs, keep them out of other folders
         abort(404)
     return DATA / sid
 
@@ -98,14 +99,7 @@ def window(start, stop):
 def video_size(path):
     """[width, height] as the video is shown (rotation applied), or None if ffprobe can't read it."""
     try:
-        out = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-of", "json",
-             "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation", str(path)],
-            capture_output=True, text=True, timeout=30, check=True, **NO_WINDOW).stdout
-        st = json.loads(out)["streams"][0]
-        rot = [d["rotation"] for d in st.get("side_data_list", []) if "rotation" in d] or [st.get("tags", {}).get("rotate", 0)]
-        w, h = st["width"], st["height"]
-        return [h, w] if abs(int(float(rot[0]))) % 180 == 90 else [w, h]
+        return list(probe(path)[:2])
     except Exception:  # no ffprobe, or not a video
         return None
 
@@ -198,7 +192,7 @@ def needs_trim(s):
     return (s["trim_start"] > 0 and a - RETRIM_PAD < s["trim_start"]) or (s["trim_end"] < s["full_duration"] - 0.5 and b + RETRIM_PAD > s["trim_end"])
 
 
-def finish(s):
+def fill(s):
     """Fills in the session's samples and reps. Safe to call again when late samples arrive."""
     data = window(s["start"], s["stop"])
     if len(data) >= len(s.get("samples_full", s.get("samples", []))):  # after a server restart the buffer is empty
@@ -206,6 +200,10 @@ def finish(s):
         s["samples"] = data
         s["reps"] = find_reps([p[0] for p in data], [p[1] for p in data])
     crop_samples(s)
+
+
+def finish(s):
+    fill(s)
     save_session(s)
 
 
@@ -358,13 +356,7 @@ def sweep_files(s):
 
 def rotation(path):
     """How far the player turns the video now, degrees counterclockwise."""
-    out = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-of", "json",
-         "-show_entries", "stream_tags=rotate:stream_side_data=rotation", str(path)],
-        capture_output=True, text=True, timeout=30, check=True, **NO_WINDOW).stdout
-    st = json.loads(out)["streams"][0]
-    side = [d["rotation"] for d in st.get("side_data_list", []) if "rotation" in d]
-    return int(float(side[0])) if side else -int(float(st.get("tags", {}).get("rotate", 0)))  # the old tag counts clockwise
+    return stream_rotation(video_stream(path))
 
 
 def rotate_video(d, name, by):
@@ -389,21 +381,40 @@ def rotate_video(d, name, by):
     return out.name
 
 
-def attach_video(s, name):
-    """The untrimmed original `name` is in the session's folder: point the session at it and trim."""
+def drop_video(s):
+    """Forgets the session's video and its render, which was made from it."""
     for k in VIDEO_KEYS:
         s.pop(k, None)
     try:
-        (session_dir(s["id"]) / "rendered.mp4").unlink(missing_ok=True)  # it was made from the old video
-    except OSError:
+        (session_dir(s["id"]) / "rendered.mp4").unlink(missing_ok=True)
+    except OSError:  # streaming to a player on Windows; a later sweep retries
         pass
+
+
+def attach_video(s, name):
+    """The untrimmed original `name` is in the session's folder: point the session at it and trim.
+    ffmpeg can take minutes, so only the keys set here are written over the set as it is by then:
+    an edit made meanwhile is kept, and a set deleted meanwhile stays deleted."""
+    drop_video(s)
     restore_samples(s)
     if s.get("rotate"):
         name = rotate_video(session_dir(s["id"]), name, s["rotate"])
     s["video"] = s["video_full"] = name
-    finish(s)  # anything that arrived after Stop during a long dropout gets counted here
+    fill(s)  # anything that arrived after Stop during a long dropout gets counted here
     trim(s)
     s["video_size"] = video_size(session_dir(s["id"]) / s["video"])  # portrait or landscape, for the app's player
+    fresh = load_session(s["id"])
+    if fresh is None:
+        shutil.rmtree(session_dir(s["id"]), ignore_errors=True)
+        return
+    for k in (*VIDEO_KEYS, "samples", "samples_full", "reps"):
+        if k in s:
+            fresh[k] = s[k]
+        else:
+            fresh.pop(k, None)
+    s.clear()
+    s.update(fresh)
+    crop_samples(s)  # an offset changed meanwhile moves which samples the cut covers
     save_session(s)
     sweep_files(s)
 
@@ -506,13 +517,8 @@ def delete_video(sid):
     with upload_lock:
         for f in upload_parts(sid)[:2]:
             f.unlink(missing_ok=True)
-    for k in VIDEO_KEYS:
-        s.pop(k, None)
+    drop_video(s)
     crop_samples(s)  # back to the cut around the reps
-    try:
-        (session_dir(sid) / "rendered.mp4").unlink(missing_ok=True)
-    except OSError:  # streaming to a player on Windows; the sweep below and later ones retry
-        pass
     save_session(s)
     sweep_files(s)
     return jsonify(public(s))
@@ -579,13 +585,14 @@ def edit_session(sid):
         return jsonify({"error": f"Bad field: {', '.join(bad)}"}), 400
     old = s.get("offset", 0)
     s.update(body)
-    if s.get("offset", 0) != old and needs_trim(s) and not busy_rendering(sid):
+    retrim = s.get("offset", 0) != old and needs_trim(s) and not busy_rendering(sid)
+    if retrim:
         trim(s)  # the reps moved near the cut, cut again from the untrimmed original
-        save_session(s)
-        sweep_files(s)
     elif s.get("offset", 0) != old and "samples_full" in s:
         crop_samples(s)  # the same cut now covers different samples
     save_session(s)
+    if retrim:
+        sweep_files(s)
     return jsonify(public(s))
 
 
@@ -593,7 +600,7 @@ def edit_session(sid):
 def delete_session(sid):
     if active and active["id"] == sid:
         return jsonify({"error": "That session is recording"}), 400
-    if renders.get(sid) == "running":
+    if busy_rendering(sid):
         return jsonify({"error": "That set is rendering, delete it once the render is done"}), 409
     if load_session(sid) is None:
         abort(404)
@@ -607,11 +614,9 @@ def sweep_deleted():
     """Removes the video folders of deleted sets. On Windows a video that is still streaming to a
     player is locked, so its folder may only go on a later sweep."""
     with db() as con:
-        if not store.migrated(con):  # old session.json files not in the database yet: every folder would look deleted
-            return
         keep = store.ids(con)
     for d in DATA.glob("*") if DATA.exists() else []:
-        if (d.is_dir() and re.fullmatch(r"\d{8}-\d{6}", d.name) and d.name not in keep and not (d / "session.json").exists()
+        if (d.is_dir() and re.fullmatch(SID, d.name) and d.name not in keep
                 and not (active and active["id"] == d.name)):
             shutil.rmtree(d, ignore_errors=True)
 
@@ -651,7 +656,7 @@ def render_session(sid):
     if layout not in ("panel", "box"):
         return jsonify({"error": "layout must be panel or box"}), 400
     if body.get("background"):  # Cloudflare cuts a request at 100 s, a long render can outlast that
-        if renders.get(sid) == "running":
+        if busy_rendering(sid):
             return jsonify({"error": "Already rendering"}), 409
         renders[sid] = "running"
         threading.Thread(target=render_in_background, args=(sid, s, load, layout), daemon=True).start()
@@ -669,7 +674,6 @@ def rendered_video(sid):
 
 
 if __name__ == "__main__":
-    store.migrate(DATA)  # once: the old session.json files into the database
     sweep_deleted()
     print("VBT server -> http://0.0.0.0:5002")
     app.run(host="0.0.0.0", port=5002, threaded=True)

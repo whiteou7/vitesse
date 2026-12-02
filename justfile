@@ -50,7 +50,7 @@ monitor board="esp32":
 
 # Run the server tests inside the container image
 test:
-    docker compose run --rm --no-deps server sh -c "python test_analysis.py && python test_app.py && python test_trim.py"
+    docker compose run --rm --no-deps server sh -c "python test_analysis.py && python test_app.py && python test_trim.py && python test_attach.py"
 
 # Compare the database with the JSON backup made by the migration
 check:
