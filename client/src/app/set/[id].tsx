@@ -77,10 +77,12 @@ export default function SetScreen() {
   const said = (msg: string) => {
     if (msg) Platform.OS === 'web' ? setNote(msg) : notify(msg)
   }
-  const gallery = run('gallery', async () => said(await saveRendered(id)))
-  const share = run('share', async () => said(await shareRendered(id)))
+  const plain = layout === 'none' && set.has_video ? videoUrl(id, set.video) : undefined
+  const gallery = run('gallery', async () => said(await saveRendered(id, plain)))
+  const share = run('share', async () => said(await shareRendered(id, plain)))
   const original = run('original', async () => said(await saveOriginal!(id)))
   const render = run('render', async () => {
+    if (layout === 'none') return
     await renderSet(id, load ? `${load} ${settings.units}` : '', layout)
     await refresh()
   })

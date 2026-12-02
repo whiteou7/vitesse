@@ -45,7 +45,7 @@ async function shareUrl(url: string, name: string) {
   return share(blob, name)
 }
 
-export const saveRendered = (id: string) => shareUrl(renderedUrl(id), `vitesse-${id}`)
+export const saveRendered = (id: string, url = renderedUrl(id)) => shareUrl(url, `vitesse-${id}`)
 export const shareRendered = saveRendered
 // The full recording if this browser still has it, otherwise the server's copy (cut to the reps).
 export const saveOriginal: ((id: string) => Promise<string>) | null = (id: string) => {

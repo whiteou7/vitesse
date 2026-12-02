@@ -16,16 +16,17 @@ export async function saveToGallery(uri: string) {
   await Gallery.createAssetAsync(uri)
 }
 
-const download = async (id: string) => (await File.downloadFileAsync(renderedUrl(id), new File(Paths.cache, `vitesse-${id}.mp4`), { idempotent: true })).uri
+const download = async (id: string, url = renderedUrl(id)) => (await File.downloadFileAsync(url, new File(Paths.cache, `vitesse-${id}.mp4`), { idempotent: true })).uri
 
 // Each returns a short message to show, or '' for none.
-export async function saveRendered(id: string) {
+// url: another video of the set to use instead of the render, e.g. the original.
+export async function saveRendered(id: string, url?: string) {
   if (!(await MediaLibrary.requestPermissionsAsync(true)).granted) throw new Error('Gallery permission denied')
-  await MediaLibrary.Asset.create(await download(id))
+  await MediaLibrary.Asset.create(await download(id, url))
   return 'Saved to gallery'
 }
-export async function shareRendered(id: string) {
-  await Sharing.shareAsync(await download(id))
+export async function shareRendered(id: string, url?: string) {
+  await Sharing.shareAsync(await download(id, url))
   return ''
 }
 // The original recording kept on the device, offered on the set page where it isn't saved by itself (web).
