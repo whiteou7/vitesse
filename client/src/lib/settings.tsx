@@ -59,16 +59,25 @@ export const SettingsContext = createContext<Ctx>({ ...DEFAULTS, update: () => {
 export const useSettings = () => useContext(SettingsContext)
 
 // Edits made through `draft` wait until save(), for the settings page's Save button.
+// discard() also bumps `version`, a key that resets the page's fields.
 export function useSettingsDraft() {
   const real = useSettings()
   const [patch, setPatch] = useState<Partial<Settings>>({})
+  const [version, setVersion] = useState(0)
   const draft: Ctx = { ...real, ...patch, update: (p) => setPatch((cur) => ({ ...cur, ...p })) }
   const save = () => {
     real.update(patch)
     setPatch({})
   }
-  return { draft, dirty: Object.keys(patch).length > 0, save }
+  const discard = () => {
+    setPatch({})
+    setVersion((v) => v + 1)
+  }
+  return { draft, dirty: Object.keys(patch).length > 0, save, discard, version }
 }
+
+// Set by the settings page while it has unsaved changes, so the tab bar can ask before leaving it.
+export const unsaved: { discard: (() => void) | null } = { discard: null }
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<Settings | null>(null)
