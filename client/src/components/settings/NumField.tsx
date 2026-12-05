@@ -38,6 +38,9 @@ export function NumField({ label, value, min, max, onChange }: {
           setEditing(true)
           setBad(false)
           setText(v)
+          // Valid values go to the page's draft as typed, so Save gets them while the keyboard is still up.
+          const n = Number(v.trim().replace(',', '.'))
+          if (v.trim() !== '' && Number.isFinite(n) && n >= min && n <= max && n !== value) onChange(n)
         }}
         onEndEditing={commit}
         keyboardType="numbers-and-punctuation"

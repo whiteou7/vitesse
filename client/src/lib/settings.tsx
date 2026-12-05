@@ -55,8 +55,20 @@ const DEFAULTS: Settings = {
 const KEY = 'settings'
 
 type Ctx = Settings & { update: (patch: Partial<Settings>) => void }
-const SettingsContext = createContext<Ctx>({ ...DEFAULTS, update: () => {} })
+export const SettingsContext = createContext<Ctx>({ ...DEFAULTS, update: () => {} })
 export const useSettings = () => useContext(SettingsContext)
+
+// Edits made through `draft` wait until save(), for the settings page's Save button.
+export function useSettingsDraft() {
+  const real = useSettings()
+  const [patch, setPatch] = useState<Partial<Settings>>({})
+  const draft: Ctx = { ...real, ...patch, update: (p) => setPatch((cur) => ({ ...cur, ...p })) }
+  const save = () => {
+    real.update(patch)
+    setPatch({})
+  }
+  return { draft, dirty: Object.keys(patch).length > 0, save }
+}
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<Settings | null>(null)
