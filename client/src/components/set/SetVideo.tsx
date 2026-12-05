@@ -16,7 +16,7 @@ export const SetVideo = ({ player, aspect, velocity, live, sound, onSound }: {
   onSound: (on: boolean) => void
 }) => (
   <View style={{ aspectRatio: aspect, maxHeight: 420, width: '100%', alignSelf: 'center', backgroundColor: '#000', borderRadius: t.radius, overflow: 'hidden' }}>
-    <VideoView player={player} nativeControls contentFit="contain" style={{ flex: 1 }} />
+    <VideoView player={player} nativeControls contentFit="contain" style={{ flex: 1, minHeight: 0 }} />
     <View pointerEvents="box-none" style={{ position: 'absolute', top: 8, left: 8, right: 8, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
       <Text pointerEvents="none" style={{ color: t.accent, fontFamily: t.mono, fontSize: 28, fontWeight: '700' }}>{fmt(Math.max(velocity, 0))} m/s</Text>
       <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
