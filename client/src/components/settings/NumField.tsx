@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { theme as t } from '../../lib/theme'
 import { Field } from '../ui'
 
-// Number input that keeps the previous value when the text is not a number.
+// Number input that saves only when you finish editing (leave the field or press done), so clearing or
+// retyping a digit is not saved or flagged halfway. A value that is not a number in range is put back.
 export function NumField({ label, value, min, max, onChange }: {
   label: string
   value: number
@@ -12,17 +13,36 @@ export function NumField({ label, value, min, max, onChange }: {
   onChange: (n: number) => void
 }) {
   const [text, setText] = useState(String(value))
+  const [editing, setEditing] = useState(false)
   const [bad, setBad] = useState(false)
-  const edit = (v: string) => {
-    setText(v)
-    const n = Number(v.trim().replace(',', '.'))
-    const ok = v.trim() !== '' && Number.isFinite(n) && n >= min && n <= max
+  // A change from elsewhere (e.g. the default rest a lift falls back to) shows when not typing.
+  useEffect(() => {
+    if (!editing) setText(String(value))
+  }, [value, editing])
+  const commit = () => {
+    setEditing(false)
+    const n = Number(text.trim().replace(',', '.'))
+    const ok = text.trim() !== '' && Number.isFinite(n) && n >= min && n <= max
     setBad(!ok)
-    if (ok) onChange(n)
+    if (!ok) return setText(String(value))
+    setText(String(n))
+    if (n !== value) onChange(n)
   }
   return (
     <View style={{ flex: 1 }}>
-      <Field label={label} value={text} onChangeText={edit} onBlur={() => { setText(String(value)); setBad(false) }} keyboardType="numbers-and-punctuation" style={bad ? { opacity: 0.7 } : undefined} />
+      <Field
+        label={label}
+        value={text}
+        onFocus={() => setEditing(true)}
+        onChangeText={(v) => {
+          setEditing(true)
+          setBad(false)
+          setText(v)
+        }}
+        onEndEditing={commit}
+        keyboardType="numbers-and-punctuation"
+        returnKeyType="done"
+      />
       {bad && <Text style={{ color: t.danger, fontSize: 12 }}>Enter a number from {min} to {max}</Text>}
     </View>
   )

@@ -37,6 +37,7 @@ export default function SetScreen() {
   const [rendered, setRendered] = useState(false)
   const [layout, setLayout] = useState<Layout>('panel')
   const [note, setNote] = useState('') // how a picked video was lined up, or a save result
+  const [percent, setPercent] = useState<number | null>(null)
 
   useEffect(() => {
     refresh().then((s) => {
@@ -78,8 +79,18 @@ export default function SetScreen() {
     if (msg) Platform.OS === 'web' ? setNote(msg) : notify(msg)
   }
   const plain = layout === 'none' && set.has_video ? videoUrl(id, set.video) : undefined
-  const gallery = run('gallery', async () => said(await saveRendered(id, plain)))
-  const share = run('share', async () => said(await shareRendered(id, plain)))
+  // How far the video download got, shown on the save and share buttons; null before the first bytes.
+  const progressed = (f: number) => setPercent(Math.min(99, Math.round(f * 100)))
+  const withPercent = (fn: () => Promise<void>) => async () => {
+    setPercent(null)
+    try {
+      await fn()
+    } finally {
+      setPercent(null)
+    }
+  }
+  const gallery = run('gallery', withPercent(async () => said(await saveRendered(id, plain, progressed))))
+  const share = run('share', withPercent(async () => said(await shareRendered(id, plain, progressed))))
   const original = run('original', async () => said(await saveOriginal!(id)))
   const render = run('render', async () => {
     if (layout === 'none') return
@@ -163,6 +174,7 @@ export default function SetScreen() {
           rendered={rendered}
           onToggleRendered={() => setRendered(!rendered)}
           busy={busy}
+          percent={percent}
           onRender={render}
           onGallery={gallery}
           onShare={share}

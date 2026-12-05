@@ -33,19 +33,60 @@ async function share(blob: Blob, name: string) {
   return 'Downloaded'
 }
 
-async function shareUrl(url: string, name: string) {
+export type Progress = (fraction: number) => void
+
+const STALL_MS = 30_000 // no bytes for this long: give up instead of spinning forever
+
+// Reads the video in pieces so the button can show how far it got, and stops when it stalls.
+async function fetchVideo(url: string, onProgress?: Progress) {
+  const abort = new AbortController()
+  let stalled = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const kick = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      stalled = true
+      abort.abort()
+    }, STALL_MS)
+  }
+  kick()
+  try {
+    const res = await fetch(url, { signal: abort.signal })
+    if (!res.ok) throw new Error(`Could not get the video (HTTP ${res.status})`)
+    const total = Number(res.headers.get('content-length')) || 0
+    const type = res.headers.get('content-type') || 'video/mp4'
+    if (!res.body) return await res.blob()
+    const reader = res.body.getReader()
+    const parts: BlobPart[] = []
+    let got = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      kick()
+      parts.push(value)
+      got += value.byteLength
+      if (total) onProgress?.(got / total)
+    }
+    return new Blob(parts, { type })
+  } catch (e) {
+    if (stalled) throw new Error('The video download stopped. Check the connection and try again.')
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function shareUrl(url: string, name: string, onProgress?: Progress) {
   let blob = cache.get(url)
   if (!blob) {
-    const res = await fetch(url)
-    if (!res.ok) throw new Error(`Could not get the video (HTTP ${res.status})`)
-    blob = await res.blob()
+    blob = await fetchVideo(url, onProgress)
     cache.clear()
     cache.set(url, blob)
   }
   return share(blob, name)
 }
 
-export const saveRendered = (id: string, url = renderedUrl(id)) => shareUrl(url, `vitesse-${id}`)
+export const saveRendered = (id: string, url = renderedUrl(id), onProgress?: Progress) => shareUrl(url, `vitesse-${id}`, onProgress)
 export const shareRendered = saveRendered
 // The full recording if this browser still has it, otherwise the server's copy (cut to the reps).
 export const saveOriginal: ((id: string) => Promise<string>) | null = (id: string) => {

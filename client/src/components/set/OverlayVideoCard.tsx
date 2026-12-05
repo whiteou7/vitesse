@@ -5,7 +5,7 @@ import { Button, Card, CardTitle } from '../ui'
 export type Layout = 'panel' | 'box' | 'none' // none: save the video as recorded, no render
 
 // Makes the video with the speed drawn on it, plays it, and saves or shares it.
-export function OverlayVideoCard({ failed, running, hasRender, layout, onLayout, rendered, onToggleRendered, busy, onRender, onGallery, onShare }: {
+export function OverlayVideoCard({ failed, running, hasRender, layout, onLayout, rendered, onToggleRendered, busy, percent, onRender, onGallery, onShare }: {
   failed: boolean
   running: boolean
   hasRender: boolean
@@ -14,10 +14,14 @@ export function OverlayVideoCard({ failed, running, hasRender, layout, onLayout,
   rendered: boolean
   onToggleRendered: () => void
   busy: string
+  percent: number | null // download progress of a save or share
   onRender: () => void
   onGallery: () => void
   onShare: () => void
 }) {
+  // While a save or share downloads, its button shows the percent instead of a spinner.
+  const saving = (name: string, title: string) =>
+    busy === name && percent != null ? { title: `${percent}%`, busy: false, disabled: true } : { title, busy: busy === name }
   return (
     <Card style={{ gap: 12 }}>
       <CardTitle>Render overlay video</CardTitle>
@@ -32,11 +36,11 @@ export function OverlayVideoCard({ failed, running, hasRender, layout, onLayout,
         <>
           {layout !== 'none' && <Button title={rendered ? 'Play original' : 'Play overlay video'} variant="secondary" onPress={onToggleRendered} />}
           {Platform.OS === 'web' ? (
-            <Button title="Save or share" variant="secondary" busy={busy === 'gallery'} onPress={onGallery} /> // one share sheet does both in a browser
+            <Button {...saving('gallery', 'Save or share')} variant="secondary" onPress={onGallery} /> // one share sheet does both in a browser
           ) : (
             <>
-              <Button title="Save to gallery" variant="secondary" busy={busy === 'gallery'} onPress={onGallery} />
-              <Button title="Share" variant="secondary" busy={busy === 'share'} onPress={onShare} />
+              <Button {...saving('gallery', 'Save to gallery')} variant="secondary" onPress={onGallery} />
+              <Button {...saving('share', 'Share')} variant="secondary" onPress={onShare} />
             </>
           )}
         </>
