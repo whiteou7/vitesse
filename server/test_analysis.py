@@ -124,4 +124,13 @@ pos12 = np.interp(t12, [67, 67.6, 68.775, 68.955, 69.255, 69.405, 69.795, 70.305
 reps = find_reps(t12, pos12)
 assert len(reps) == 1 and reps[0]["end"] < 68.8 and reps[0]["rom"] < 0.44, reps
 
+# Paused bench: touches the chest at 54.6 cm, comes back up 8 mm as the chest takes the bar, sinks
+# 3 mm and holds, then presses to lockout at 75.3 cm. Shape taken from a real 95 kg set: the rep
+# starts off the pause, not at the touch, so the pause is not in the mean velocity.
+t13 = np.arange(29.5, 33, 0.01)
+pos13 = np.interp(t13, [29.5, 30.1, 30.94, 31.24, 31.44, 31.49, 31.74, 31.99, 32.19, 33],
+                  [0.7243, 0.709, 0.5455, 0.5538, 0.5504, 0.5505, 0.5958, 0.6997, 0.7527, 0.7503])
+reps = find_reps(t13, pos13)
+assert len(reps) == 1 and reps[0]["start"] > 31.4 and reps[0]["mean_velocity"] > 0.25, reps
+
 print("ok")

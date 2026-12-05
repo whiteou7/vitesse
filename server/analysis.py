@@ -12,6 +12,8 @@ LOCKOUT = 0.75  # share of the rep's ROM above which a pause counts as the locko
 PAUSE = 0.2  # s the bar must hold still (under STILL) at the top for the rep to end there
 STILL = 0.05  # m/s
 DIP = 0.003  # m, a drop this big after the bar first reaches lockout means it got there
+HELD = 0.01  # m/s, slower than this the bar is stopped (a pause), not being pressed
+BOTTOM = 0.02  # m, a pause this close to the lowest point is a pause at the bottom
 FLOOR = 0.25  # share of the rep's ROM: the slow setup before a pull happens below this
 FINISH_ROM = 0.04  # m, a slow finish at most this long is left out of the mean velocity...
 FINISH_TIME = 0.4  # s, ...if it also takes at most this long
@@ -44,7 +46,15 @@ def find_reps(t, pos, from_floor=None):
     def add_rep(low, high):
         if pos[high] - pos[low] < MIN_ROM:
             return
-        start = low + np.argmax(pos[low:high + 1] > pos[low] + EDGE) - 1
+        # A paused rep (bench on the chest, pause squat) often comes back up a few mm off the
+        # lowest point before the pause, as the chest or the lifter takes the weight, so the first
+        # EDGE of rise can be well before the press. Start from the last moment the bar was
+        # stopped (under HELD) near the bottom instead. A touch and go rep only stops at its
+        # lowest point, so it starts where it did. A grind off the bottom keeps moving up, so it
+        # stays in the rep.
+        held = low + np.flatnonzero((v[low:high + 1] < HELD) & (pos[low:high + 1] < pos[low] + BOTTOM))
+        base = held[-1] if held.size else low
+        start = base + np.argmax(pos[base:high + 1] > pos[base] + EDGE) - 1
         # A deadlift lands, bounces and settles, then the lifter sets up and takes the slack out
         # before the pull, so the lowest point can be well before the rep. Start at the last
         # moment the bar was still slow (under CREEP) in the bottom part of the rise. A stall
