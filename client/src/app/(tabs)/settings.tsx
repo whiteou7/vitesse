@@ -43,7 +43,6 @@ export default function Settings() {
             bottom: 16,
             minHeight: 56,
             paddingHorizontal: 28,
-            borderRadius: 28,
             boxShadow: dirty ? `0 0 0 3px ${t.accent}55, 0 6px 16px #000a` : '0 4px 12px #0008',
           }}
         />
