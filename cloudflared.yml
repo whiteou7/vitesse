@@ -1,9 +1,0 @@
-tunnel: vbt
-credentials-file: C:\Users\fps4d\.cloudflared\40ceb8f6-a2e6-4aed-8563-57ea0eed3835.json
-
-ingress:
-  - hostname: vbt.whiteou7.id.vn
-    service: http://localhost:5002
-  - hostname: b50-api.whiteou7.id.vn
-    service: http://localhost:5001
-  - service: http_status:404
