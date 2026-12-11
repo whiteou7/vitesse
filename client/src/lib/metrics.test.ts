@@ -194,6 +194,13 @@ test('rmFit personalises k', () => {
   assert.ok(Math.abs(rmFit(kDays(30), 'Squat').k - 45) < 1)
 })
 
+test('rmFit does not make a weaker variation agree with the main lift', () => {
+  // Same day: a heavy triple of the main lift and a light set of a weaker variation, neither informative alone.
+  const main = { exercise: 'Squat', start: DAY0, load_kg: 180, rpe: 9, reps: [rep(0.4), rep(0.4), rep(0.4)] }
+  const weak = { exercise: 'Pause squat', lift: 'Squat', start: DAY0 + 600, load_kg: 120, rpe: 9, reps: Array.from({ length: 5 }, () => rep(0.4)) }
+  assert.equal(rmFit([main, weak], 'Squat').k, 33)
+})
+
 test('rmFit clamps k', () => assert.equal(rmFit(kDays(30, 100, 150), 'Squat').k, 60))
 
 test('rmFit personalises vmax', () => {

@@ -198,7 +198,7 @@ export function rmFit(sets: RmSet[], exercise: string): RmFit {
     const reps = fullReps(s)
     const rir = reps.length ? setRir(s, rpe) : null
     if (rir == null) continue
-    const day = new Date(s.start * 1000).toDateString()
+    const day = new Date(s.start * 1000).toDateString() + '|' + s.exercise // a variation has its own 1RM, so only its own sets must agree
     if (!days.has(day)) days.set(day, [])
     days.get(day)!.push({ w: s.load_kg, r: reps.length + rir, v: best(reps) })
   }

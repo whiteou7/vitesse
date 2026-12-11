@@ -67,8 +67,9 @@ Other exercises get the reps formula only, with k 31.
 ### Personalization
 
 1. **k, from the lifter's sets agreeing with each other.** On any day with two or more
-   sets that have a RIR, the k that makes them imply the same 1RM is found by a
-   regression. It is pulled toward the lift's starting k (weight 20) and clamped to
+   sets of the same exercise that have a RIR, the k that makes them imply the same 1RM
+   is found by a regression. A variation has its own 1RM, so its sets are compared only
+   with each other, never with the main lift or another variation. It is pulled toward the lift's starting k (weight 20) and clamped to
    15..60. A heavy single or double near RPE 10 next to a higher-rep set pins it best.
 2. **vmax, from velocity agreeing with the reps estimate.** Each such set implies a
    vmax given the day's reps-based 1RM. The personal value averages them with the
